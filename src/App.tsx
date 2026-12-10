@@ -44,6 +44,10 @@ export function App() {
     text: 'bloom',
     style: 'natural',
     motion: 'breathe',
+    speed: 1.0,
+    intensity: 0.7,
+    ambient: true,
+    ambientAmount: 0.35,
     palette: PALETTES[0],
     fontFamily: BUILT_IN_FONTS[0].family,
     fontWeight: BUILT_IN_FONTS[0].weight,
@@ -245,6 +249,10 @@ export function App() {
           onRegrow={() => setConfig((c) => ({ ...c, seed: Math.floor(Math.random() * 999999) }))}
           onChangeStyle={(style: ThemeStyleId) => setConfig((c) => ({ ...c, style }))}
           onChangeMotion={(motion: MotionPresetId) => setConfig((c) => ({ ...c, motion }))}
+          onChangeSpeed={(speed: number) => setConfig((c) => ({ ...c, speed }))}
+          onChangeIntensity={(intensity: number) => setConfig((c) => ({ ...c, intensity }))}
+          onChangeAmbient={(ambient: boolean) => setConfig((c) => ({ ...c, ambient }))}
+          onChangeAmbientAmount={(ambientAmount: number) => setConfig((c) => ({ ...c, ambientAmount }))}
           onChangePalette={(palette: Palette) => setConfig((c) => ({ ...c, palette }))}
           onChangeFont={(fontFamily: string) => {
             const matched = fonts.find((f) => f.family === fontFamily);

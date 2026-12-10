@@ -1,6 +1,7 @@
 import { RenderConfig } from '../types';
 import { computeTextLayoutAndAnchors } from './glyphAnchors';
 import { evaluateMotion } from './motion';
+import { renderAmbientParticles } from './ambient';
 import { renderNaturalTheme, ThemeRenderContext } from '../themes/naturalRenderer';
 import { renderSakuraTheme } from '../themes/sakuraRenderer';
 import { renderModernTheme } from '../themes/modernRenderer';
@@ -79,7 +80,7 @@ export function renderScene(
   );
 
   // 3. Motion
-  const motion = evaluateMotion(config.motion, phase, isInteractiveTypeMode);
+  const motion = evaluateMotion(config.motion, phase, isInteractiveTypeMode, config.intensity, seed);
 
   const baseCtx: Omit<ThemeRenderContext, 'layer'> = {
     ctx,
@@ -120,6 +121,11 @@ export function renderScene(
 
   // 4. Back Layer (behind letters)
   drawLayer('back');
+
+  // 4b. Ambient particles (between back layer and text)
+  if (config.ambient && config.ambientAmount > 0) {
+    renderAmbientParticles(ctx, width, height, phase, seed, config.ambientAmount, palette);
+  }
 
   // 5. Typography (render whole lines to preserve native kerning & ligatures)
   ctx.save();

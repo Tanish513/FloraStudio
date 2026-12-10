@@ -1,5 +1,5 @@
 import { ThemeRenderContext } from './naturalRenderer';
-import { clamp, mulberry32, smoothstep } from '../engine/prng';
+import { clamp, easeInOutCubic, easeOutBack, mulberry32, smoothstep } from '../engine/prng';
 
 function drawSakuraBlossom(
   ctx: CanvasRenderingContext2D,
@@ -58,7 +58,7 @@ function drawSakuraBlossom(
 export function renderSakuraTheme(rc: ThemeRenderContext) {
   const { ctx, width, height, fontSize, anchors, palette, seed, motifScale, motion, charAges, layer } = rc;
   const prng = mulberry32(seed + 505);
-  const total = Math.max(1, anchors.length);
+  const maxCharIndex = anchors.reduce((m, a) => Math.max(m, a.charIndex), 1);
   const baseLen = Math.max(14, fontSize * 0.68) * motifScale;
 
   for (let i = 0; i < anchors.length; i++) {
@@ -72,13 +72,14 @@ export function renderSakuraTheme(rc: ThemeRenderContext) {
     if (a.layer !== layer) continue;
 
     const age = charAges?.get(a.charIndex);
-    const growth = motion.getGrowth(i / total, itemSeed, age);
+    const growth = motion.getGrowth(a.charIndex / Math.max(1, maxCharIndex), itemSeed, age);
     if (growth <= 0.02) continue;
 
-    const branchP = clamp(growth / 0.55, 0, 1);
-    const bloomP = clamp((growth - 0.35) / 0.65, 0, 1);
+    const branchP = easeInOutCubic(clamp(growth / 0.55, 0, 1));
+    const bloomRaw = clamp((growth - 0.35) / 0.65, 0, 1);
+    const bloomP = bloomRaw > 0 ? easeOutBack(bloomRaw) : 0;
 
-    const wind = motion.getWindOffset(a.x / width, a.y / height);
+    const wind = motion.getWindOffset(a.x / width, a.y / height, -0.03);
     const ex = a.x + Math.cos(angle) * len * branchP + wind.dx;
     const ey = a.y + Math.sin(angle) * len * branchP + wind.dy;
     const mx = (a.x + ex) / 2 + Math.sin(angle) * 12;

@@ -1,6 +1,6 @@
 import { GlyphAnchor, Palette } from '../types';
 import { MotionFrame } from '../engine/motion';
-import { clamp, mulberry32, smoothstep } from '../engine/prng';
+import { clamp, easeInOutCubic, easeOutBack, loopNoise, mulberry32, smoothstep } from '../engine/prng';
 
 export interface ThemeRenderContext {
   ctx: CanvasRenderingContext2D;
@@ -217,7 +217,7 @@ export function renderNaturalTheme(rc: ThemeRenderContext) {
   const { ctx, width, height, fontSize, anchors, palette, seed, motifScale, motion, charAges, layer } = rc;
   const prng = mulberry32(seed + 101);
   const baseVineLen = Math.max(16, fontSize * 0.78) * motifScale;
-  const total = Math.max(1, anchors.length);
+  const maxCharIndex = anchors.reduce((m, a) => Math.max(m, a.charIndex), 1);
 
   for (let i = 0; i < anchors.length; i++) {
     const a = anchors[i];
@@ -236,19 +236,21 @@ export function renderNaturalTheme(rc: ThemeRenderContext) {
     if (a.layer !== layer) continue;
 
     const age = charAges?.get(a.charIndex);
-    const growth = motion.getGrowth(i / total, itemSeed, age);
+    const charNorm = a.charIndex / Math.max(1, maxCharIndex);
+    const growth = motion.getGrowth(charNorm, itemSeed, age);
     if (growth <= 0.01) continue;
 
-    // Staged botanical growth:
-    // 1. Stem extends from 0 -> 0.58
-    // 2. Leaves unfurl from 0.22 -> 0.75
-    // 3. Flower buds & blooms from 0.42 -> 1.0
-    const stemP = clamp(growth / 0.58, 0, 1);
-    const leafP = clamp((growth - 0.22) / 0.52, 0, 1);
-    const bloomP = clamp((growth - 0.42) / 0.58, 0, 1);
+    // Staged botanical growth with smooth easing:
+    const stemP = easeInOutCubic(clamp(growth / 0.58, 0, 1));
+    const leafP = easeInOutCubic(clamp((growth - 0.22) / 0.52, 0, 1));
+    const bloomRaw = clamp((growth - 0.42) / 0.58, 0, 1);
+    const bloomP = bloomRaw > 0 ? easeOutBack(bloomRaw) : 0;
 
-    const wind = motion.getWindOffset(a.x / width, a.y / height);
-    const baseAngle = Math.atan2(a.ny, a.nx) + angleJitter;
+    const wind = motion.getWindOffset(a.x / width, a.y / height, 0);
+    const tipWind = motion.getWindOffset(a.x / width, a.y / height, -0.03);
+    const pivotAngle = loopNoise((a.x / width) * 1.5, (a.y / height) * 1.5, motion.phase, seed + 77) * 0.11 * motion.intensity;
+
+    const baseAngle = Math.atan2(a.ny, a.nx) + angleJitter + pivotAngle;
     const perpAngle = baseAngle + Math.PI / 2;
     const len = baseVineLen * lenFactor;
 
@@ -263,8 +265,8 @@ export function renderNaturalTheme(rc: ThemeRenderContext) {
       y: a.y + Math.sin(baseAngle) * len * 0.72 + Math.sin(perpAngle) * len * curveAmp2 + wind.dy * 0.65,
     };
     const p3: Pt = {
-      x: a.x + Math.cos(baseAngle) * len + wind.dx,
-      y: a.y + Math.sin(baseAngle) * len + wind.dy,
+      x: a.x + Math.cos(baseAngle) * len + tipWind.dx,
+      y: a.y + Math.sin(baseAngle) * len + tipWind.dy,
     };
 
     // Draw progressive tapered vine stem up to stemP

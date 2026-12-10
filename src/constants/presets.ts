@@ -21,6 +21,7 @@ export const MOTION_PRESETS: MotionPreset[] = [
   { id: 'reach', name: 'Reach', subtitle: 'Stems follow a light · 6s', durationSec: 6 },
   { id: 'scatter', name: 'Scatter', subtitle: 'Random bloom, fade · 6s', durationSec: 6 },
   { id: 'visitor', name: 'Visitor', subtitle: 'Butterfly / orb drops by · 7s', durationSec: 7 },
+  { id: 'calm', name: 'Calm', subtitle: 'Gentle ambient · 12s', durationSec: 12 },
 ];
 
 export const ASPECT_RATIOS: AspectRatioOption[] = [

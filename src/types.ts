@@ -7,7 +7,8 @@ export type MotionPresetId =
   | 'gust'
   | 'reach'
   | 'scatter'
-  | 'visitor';
+  | 'visitor'
+  | 'calm';
 
 export type AspectRatioId = '16:9' | '21:9' | '9:16' | '1:1';
 
@@ -61,6 +62,10 @@ export interface RenderConfig {
   text: string;
   style: ThemeStyleId;
   motion: MotionPresetId;
+  speed: number; // 0.25 to 2.0
+  intensity: number; // 0 to 1.0
+  ambient: boolean;
+  ambientAmount: number; // 0 to 1.0
   palette: Palette;
   fontFamily: string;
   fontWeight: number;

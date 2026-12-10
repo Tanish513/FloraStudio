@@ -33,13 +33,14 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     let lastTime = performance.now();
 
     const preset = MOTION_PRESETS.find((m) => m.id === config.motion) ?? MOTION_PRESETS[0];
+    const effectiveDuration = Math.max(0.5, preset.durationSec / Math.max(0.25, config.speed));
 
     const loop = (now: number) => {
       const dt = Math.min(0.1, (now - lastTime) / 1000);
       lastTime = now;
 
       if (!isPaused) {
-        phaseRef.current = (phaseRef.current + dt / preset.durationSec) % 1;
+        phaseRef.current = (phaseRef.current + dt / effectiveDuration) % 1;
       }
 
       // Advance per-character growth ages in Type mode

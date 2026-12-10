@@ -24,6 +24,10 @@ interface StudioSidebarProps {
   onRegrow: () => void;
   onChangeStyle: (style: ThemeStyleId) => void;
   onChangeMotion: (motion: MotionPresetId) => void;
+  onChangeSpeed: (speed: number) => void;
+  onChangeIntensity: (intensity: number) => void;
+  onChangeAmbient: (ambient: boolean) => void;
+  onChangeAmbientAmount: (amount: number) => void;
   onChangePalette: (palette: Palette) => void;
   onChangeFont: (family: string) => void;
   onChangeTextAlign: (align: TextAlign) => void;
@@ -60,6 +64,10 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
   onRegrow,
   onChangeStyle,
   onChangeMotion,
+  onChangeSpeed,
+  onChangeIntensity,
+  onChangeAmbient,
+  onChangeAmbientAmount,
   onChangePalette,
   onChangeFont,
   onChangeTextAlign,
@@ -114,7 +122,7 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
           className="mono"
           style={{ fontSize: '12px', color: '#9ca3af', marginTop: '6px' }}
         >
-          {config.aspectRatio} · {activeMotion.durationSec}s loop · 30 fps
+          {config.aspectRatio} · {(activeMotion.durationSec / Math.max(0.25, config.speed)).toFixed(1)}s loop · 30 fps
         </div>
       </div>
 
@@ -193,6 +201,54 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
               </button>
             );
           })}
+        </div>
+
+        {/* Speed, Intensity & Ambient Particles */}
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginTop: '10px', fontSize: '11px' }}>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', color: '#b4bac5' }}>
+            Speed ({config.speed.toFixed(2)}x)
+            <input
+              type="range"
+              min={0.25}
+              max={2}
+              step={0.05}
+              value={config.speed}
+              onChange={(e) => onChangeSpeed(parseFloat(e.target.value))}
+            />
+          </label>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', color: '#b4bac5' }}>
+            Intensity ({Math.round(config.intensity * 100)}%)
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.05}
+              value={config.intensity}
+              onChange={(e) => onChangeIntensity(parseFloat(e.target.value))}
+            />
+          </label>
+          <div style={{ gridColumn: '1 / -1', display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#e5e7eb', cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={config.ambient}
+                onChange={(e) => onChangeAmbient(e.target.checked)}
+              />
+              Ambient Petals
+            </label>
+            {config.ambient && (
+              <input
+                type="range"
+                min={0.05}
+                max={1}
+                step={0.05}
+                value={config.ambientAmount}
+                onChange={(e) => onChangeAmbientAmount(parseFloat(e.target.value))}
+                style={{ flex: 1 }}
+                aria-label="Ambient particle amount"
+              />
+            )}
+          </div>
         </div>
       </div>
 
@@ -485,6 +541,54 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
               </button>
             );
           })}
+        </div>
+
+        {/* Speed, Intensity & Ambient Particles */}
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginTop: '10px', fontSize: '11px' }}>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', color: '#b4bac5' }}>
+            Speed ({config.speed.toFixed(2)}x)
+            <input
+              type="range"
+              min={0.25}
+              max={2}
+              step={0.05}
+              value={config.speed}
+              onChange={(e) => onChangeSpeed(parseFloat(e.target.value))}
+            />
+          </label>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', color: '#b4bac5' }}>
+            Intensity ({Math.round(config.intensity * 100)}%)
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.05}
+              value={config.intensity}
+              onChange={(e) => onChangeIntensity(parseFloat(e.target.value))}
+            />
+          </label>
+          <div style={{ gridColumn: '1 / -1', display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#e5e7eb', cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={config.ambient}
+                onChange={(e) => onChangeAmbient(e.target.checked)}
+              />
+              Ambient Petals
+            </label>
+            {config.ambient && (
+              <input
+                type="range"
+                min={0.05}
+                max={1}
+                step={0.05}
+                value={config.ambientAmount}
+                onChange={(e) => onChangeAmbientAmount(parseFloat(e.target.value))}
+                style={{ flex: 1 }}
+                aria-label="Ambient particle amount"
+              />
+            )}
+          </div>
         </div>
       </div>
 
