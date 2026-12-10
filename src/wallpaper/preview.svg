@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <rect width="1200" height="630" fill="#0d1b4c" />
+  <circle cx="320" cy="240" r="46" fill="#ff5a4e" />
+  <circle cx="880" cy="390" r="54" fill="#ff5a4e" />
+  <path d="M320 240 Q480 180 600 320 T880 390" fill="none" stroke="#9fb4ff" stroke-width="6" stroke-linecap="round" />
+  <text x="600" y="340" text-anchor="middle" fill="#ffffff" font-family="Georgia, serif" font-weight="700" font-size="112">FloraType</text>
+  <text x="600" y="405" text-anchor="middle" fill="#9fb4ff" font-family="monospace" font-size="24">Generative Typography &amp; Live Wallpaper Studio</text>
+</svg>

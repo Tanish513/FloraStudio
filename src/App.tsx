@@ -40,6 +40,11 @@ function loadImage(dataUrl: string): Promise<HTMLImageElement> {
 }
 
 const CUSTOM_PALETTE_KEY = 'floratype_custom_palette_v1';
+const SAVED_PRESET_KEY = 'floratype_saved_preset_v1';
+
+function prefersReducedMotion(): boolean {
+  return typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+}
 
 function loadSavedCustomPalette(): Palette | null {
   try {
@@ -56,12 +61,14 @@ function loadSavedCustomPalette(): Palette | null {
 export function App() {
   const [mode, setMode] = useState<AppMode>('type');
   const [fonts, setFonts] = useState<FontOption[]>(BUILT_IN_FONTS);
+  const reducedMotionOnMount = useRef(prefersReducedMotion()).current;
+  const [reducedMotionNotice, setReducedMotionNotice] = useState(reducedMotionOnMount);
   const [config, setConfig] = useState<RenderConfig>(() => ({
     text: 'bloom',
     style: 'natural',
-    motion: 'breathe',
-    speed: 1.0,
-    intensity: 0.7,
+    motion: reducedMotionOnMount ? 'calm' : 'breathe',
+    speed: reducedMotionOnMount ? 0.6 : 1.0,
+    intensity: reducedMotionOnMount ? 0.35 : 0.7,
     ambient: true,
     ambientAmount: 0.35,
     colorVariation: 0.5,
@@ -284,6 +291,62 @@ export function App() {
   const hudTextColor = mode === 'type' ? (isDarkBg ? '#f3f4f6' : '#111111') : '#f3f4f6';
   const hudPillBg = mode === 'type' ? (isDarkBg ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)') : '#23262f';
 
+  const handleRandomize = () => {
+    const styles: ThemeStyleId[] = ['natural', 'sakura', 'modern', 'neon', 'celestial'];
+    const motions: MotionPresetId[] = ['breathe', 'growWither', 'gust', 'reach', 'scatter', 'visitor', 'calm'];
+    setConfig((c) => ({
+      ...c,
+      seed: Math.floor(Math.random() * 999999),
+      style: styles[Math.floor(Math.random() * styles.length)],
+      motion: motions[Math.floor(Math.random() * motions.length)],
+      palette: PALETTES[Math.floor(Math.random() * PALETTES.length)],
+    }));
+  };
+
+  const handleSavePreset = () => {
+    try {
+      const { customMotifs: _m, customBg: _b, ...serializable } = config;
+      localStorage.setItem(SAVED_PRESET_KEY, JSON.stringify(serializable));
+      setExportNote('Preset saved to browser storage.');
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const handleLoadPreset = () => {
+    try {
+      const raw = localStorage.getItem(SAVED_PRESET_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      setConfig((c) => ({ ...c, ...parsed }));
+      setExportNote('Saved preset loaded.');
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const handleExportPresetJson = () => {
+    const { customMotifs: _m, customBg: _b, ...serializable } = config;
+    const blob = new Blob([JSON.stringify(serializable, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'floratype-preset.json';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  };
+
+  const handleImportPresetJson = async (file: File) => {
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      setConfig((c) => ({ ...c, ...parsed }));
+      setExportNote(`Imported ${file.name}`);
+    } catch {
+      alert('Invalid preset JSON file.');
+    }
+  };
+
   const activeAr = ASPECT_RATIOS.find((a) => a.id === config.aspectRatio) ?? ASPECT_RATIOS[0];
 
   return (
@@ -302,6 +365,11 @@ export function App() {
           onChangeExportFps={setExportFps}
           onChangeText={(text) => setConfig((c) => ({ ...c, text }))}
           onRegrow={() => setConfig((c) => ({ ...c, seed: Math.floor(Math.random() * 999999) }))}
+          onRandomize={handleRandomize}
+          onSavePreset={handleSavePreset}
+          onLoadPreset={handleLoadPreset}
+          onExportPresetJson={handleExportPresetJson}
+          onImportPresetJson={handleImportPresetJson}
           onChangeStyle={(style: ThemeStyleId) => setConfig((c) => ({ ...c, style }))}
           onChangeMotion={(motion: MotionPresetId) => setConfig((c) => ({ ...c, motion }))}
           onChangeSpeed={(speed: number) => setConfig((c) => ({ ...c, speed }))}
@@ -359,6 +427,56 @@ export function App() {
           isPaused={isPaused}
           fontReadyKey={isCurrentFontReady ? activeFontKey : 'loading'}
         />
+
+        {!isCurrentFontReady && (
+          <div
+            className="mono"
+            role="status"
+            style={{
+              position: 'absolute',
+              inset: 0,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              background: config.palette.bg,
+              color: config.palette.text,
+              fontSize: '13px',
+              zIndex: 30,
+            }}
+          >
+            Loading font...
+          </div>
+        )}
+
+        {reducedMotionNotice && mode === 'studio' && (
+          <div
+            className="mono"
+            style={{
+              position: 'absolute',
+              top: 18,
+              left: 20,
+              background: 'rgba(12,12,14,0.88)',
+              color: '#e5e7eb',
+              border: '1px solid rgba(255,255,255,0.16)',
+              borderRadius: '999px',
+              padding: '5px 12px',
+              fontSize: '11px',
+              zIndex: 25,
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+            }}
+          >
+            <span>Reduced motion detected — defaulted to Calm</span>
+            <button
+              type="button"
+              onClick={() => setReducedMotionNotice(false)}
+              style={{ background: 'none', border: 'none', color: '#9ca3af', cursor: 'pointer', fontSize: '11px' }}
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
 
         {/* Studio Bottom-Right Playback & Resolution Pill */}
         {mode === 'studio' && (

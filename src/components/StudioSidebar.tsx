@@ -29,6 +29,11 @@ interface StudioSidebarProps {
   onChangeExportFps: (fps: 30 | 60) => void;
   onChangeText: (text: string) => void;
   onRegrow: () => void;
+  onRandomize: () => void;
+  onSavePreset: () => void;
+  onLoadPreset: () => void;
+  onExportPresetJson: () => void;
+  onImportPresetJson: (file: File) => void;
   onChangeStyle: (style: ThemeStyleId) => void;
   onChangeMotion: (motion: MotionPresetId) => void;
   onChangeSpeed: (speed: number) => void;
@@ -83,6 +88,11 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
   onChangeExportFps,
   onChangeText,
   onRegrow,
+  onRandomize,
+  onSavePreset,
+  onLoadPreset,
+  onExportPresetJson,
+  onImportPresetJson,
   onChangeStyle,
   onChangeMotion,
   onChangeSpeed,
@@ -178,20 +188,71 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
             outline: 'none',
           }}
         />
-        <button
-          className="pill-btn"
-          onClick={onRegrow}
-          style={{
-            marginTop: '10px',
-            background: 'transparent',
-            color: '#f3f4f6',
-            border: '1px solid rgba(255,255,255,0.22)',
-            padding: '7px 14px',
-            fontSize: '12px',
-          }}
-        >
-          <RefreshCw size={12} /> Regrow garden
-        </button>
+        <div style={{ display: 'flex', gap: '8px', marginTop: '10px', flexWrap: 'wrap' }}>
+          <button
+            className="pill-btn"
+            onClick={onRegrow}
+            style={{
+              background: 'transparent',
+              color: '#f3f4f6',
+              border: '1px solid rgba(255,255,255,0.22)',
+              padding: '7px 14px',
+              fontSize: '12px',
+            }}
+          >
+            <RefreshCw size={12} /> Regrow garden
+          </button>
+          <button
+            className="pill-btn"
+            onClick={onRandomize}
+            title="Randomize seed, palette, motion, and theme"
+            style={{
+              background: '#1f222a',
+              color: '#f3f4f6',
+              border: '1px solid rgba(255,255,255,0.18)',
+              padding: '7px 12px',
+              fontSize: '12px',
+            }}
+          >
+            <Sparkles size={12} /> Randomize
+          </button>
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '5px', marginTop: '8px' }}>
+          <button
+            className="pill-btn"
+            onClick={onSavePreset}
+            style={{ padding: '4px 6px', minHeight: '28px', fontSize: '10px', background: '#14151a', color: '#d1d5db' }}
+          >
+            Save
+          </button>
+          <button
+            className="pill-btn"
+            onClick={onLoadPreset}
+            style={{ padding: '4px 6px', minHeight: '28px', fontSize: '10px', background: '#14151a', color: '#d1d5db' }}
+          >
+            Load
+          </button>
+          <button
+            className="pill-btn"
+            onClick={onExportPresetJson}
+            style={{ padding: '4px 6px', minHeight: '28px', fontSize: '10px', background: '#14151a', color: '#d1d5db' }}
+          >
+            JSON
+          </button>
+          <label
+            className="pill-btn"
+            style={{ padding: '4px 6px', minHeight: '28px', fontSize: '10px', background: '#14151a', color: '#d1d5db' }}
+          >
+            Import
+            <input
+              type="file"
+              accept="application/json,.json"
+              hidden
+              onChange={(e) => e.target.files?.[0] && onImportPresetJson(e.target.files[0])}
+            />
+          </label>
+        </div>
       </div>
 
       {/* Theme Picker */}
