@@ -3,7 +3,9 @@ import { Download, Pause, Play, RefreshCw, Sparkles, Upload } from 'lucide-react
 import { ASPECT_RATIOS, BUILT_IN_FONTS, MOTION_PRESETS, PALETTES } from './constants/presets';
 import { CanvasStage } from './components/CanvasStage';
 import { StudioSidebar } from './components/StudioSidebar';
-import { exportPngSnapshot, exportSvgSnapshot } from './engine/gardenEngine';
+import { exportPngSnapshot } from './engine/gardenEngine';
+import { ensureFontLoaded, getFontKey } from './engine/fontLoader';
+import { clearAnchorCache } from './engine/glyphAnchors';
 import { exportLoopVideo, exportPngFramesZip } from './export/videoExporter';
 import { exportLiveWallpaperBundle } from './export/wallpaperBundleExporter';
 import {
@@ -57,8 +59,26 @@ export function App() {
 
   const [exportStatus, setExportStatus] = useState({ active: false, pct: 0, label: '' });
   const [isPaused, setIsPaused] = useState(false);
+  const [fontsReady, setFontsReady] = useState<Record<string, boolean>>({});
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const charAgesRef = useRef<Map<number, number>>(new Map());
+
+  const activeFontKey = getFontKey(config.fontFamily, config.fontWeight);
+  const isCurrentFontReady = Boolean(fontsReady[activeFontKey]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const key = getFontKey(config.fontFamily, config.fontWeight);
+    if (fontsReady[key]) return;
+    ensureFontLoaded(config.fontFamily, config.fontWeight).then(() => {
+      if (cancelled) return;
+      clearAnchorCache();
+      setFontsReady((prev) => ({ ...prev, [key]: true }));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [config.fontFamily, config.fontWeight, fontsReady]);
 
   // Initialize ages for initial word
   useEffect(() => {
@@ -151,6 +171,9 @@ export function App() {
       weight: 700,
       category: 'custom',
     };
+    await ensureFontLoaded(newFont.family, newFont.weight);
+    clearAnchorCache();
+    setFontsReady((prev) => ({ ...prev, [getFontKey(newFont.family, newFont.weight)]: true }));
     setFonts((prev) => [...prev, newFont]);
     setConfig((c) => ({ ...c, fontFamily: newFont.family, fontWeight: 700 }));
   }, []);
@@ -242,7 +265,6 @@ export function App() {
           onExportHtmlBundle={handleExportHtmlBundle}
           onExportPngZip={handleExportPngZip}
           onExportPng={() => canvasRef.current && exportPngSnapshot(canvasRef.current)}
-          onExportSvg={() => canvasRef.current && exportSvgSnapshot(canvasRef.current)}
         />
       )}
 
@@ -254,6 +276,7 @@ export function App() {
           charAgesRef={charAgesRef}
           canvasRef={canvasRef}
           isPaused={isPaused}
+          fontReadyKey={isCurrentFontReady ? activeFontKey : 'loading'}
         />
 
         {/* Studio Bottom-Right Playback & Resolution Pill */}
@@ -473,13 +496,6 @@ export function App() {
                   style={{ background: hudPillBg, color: hudTextColor }}
                 >
                   PNG
-                </button>
-                <button
-                  className="pill-btn"
-                  onClick={() => canvasRef.current && exportSvgSnapshot(canvasRef.current)}
-                  style={{ background: hudPillBg, color: hudTextColor }}
-                >
-                  SVG
                 </button>
                 <button
                   className="pill-btn"

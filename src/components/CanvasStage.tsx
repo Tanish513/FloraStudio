@@ -9,6 +9,7 @@ interface CanvasStageProps {
   charAgesRef: React.MutableRefObject<Map<number, number>>;
   canvasRef: React.RefObject<HTMLCanvasElement | null>;
   isPaused?: boolean;
+  fontReadyKey?: string;
 }
 
 export const CanvasStage: React.FC<CanvasStageProps> = ({
@@ -17,9 +18,15 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   charAgesRef,
   canvasRef,
   isPaused = false,
+  fontReadyKey = 'ready',
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
-  const pausedPhaseRef = useRef<number>(0);
+  const phaseRef = useRef<number>(0);
+
+  // Reset phase cleanly when motion preset changes
+  useEffect(() => {
+    phaseRef.current = 0;
+  }, [config.motion]);
 
   useEffect(() => {
     let rafId = 0;
@@ -30,6 +37,10 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     const loop = (now: number) => {
       const dt = Math.min(0.1, (now - lastTime) / 1000);
       lastTime = now;
+
+      if (!isPaused) {
+        phaseRef.current = (phaseRef.current + dt / preset.durationSec) % 1;
+      }
 
       // Advance per-character growth ages in Type mode
       if (mode === 'type' && !isPaused) {
@@ -76,20 +87,17 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         const ctx = canvas.getContext('2d');
         if (ctx) {
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-          const phase = isPaused
-            ? pausedPhaseRef.current
-            : ((now / 1000) % preset.durationSec) / preset.durationSec;
-          if (!isPaused) pausedPhaseRef.current = phase;
           const blinkOn = Math.floor(now / 530) % 2 === 0;
 
           renderScene(ctx, config, {
             width: logicalW,
             height: logicalH,
-            phase,
+            phase: phaseRef.current,
             isInteractiveTypeMode: mode === 'type',
             charAges: charAgesRef.current,
             showCursor: mode === 'type',
             cursorBlinkOn: blinkOn,
+            fontReadyKey,
           });
         }
       }
@@ -99,7 +107,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
 
     rafId = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(rafId);
-  }, [mode, config, charAgesRef, canvasRef, isPaused]);
+  }, [mode, config, charAgesRef, canvasRef, isPaused, fontReadyKey]);
 
   return (
     <div

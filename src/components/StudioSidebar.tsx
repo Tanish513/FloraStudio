@@ -40,7 +40,6 @@ interface StudioSidebarProps {
   onExportHtmlBundle: () => void;
   onExportPngZip: () => void;
   onExportPng: () => void;
-  onExportSvg: () => void;
 }
 
 const STYLE_OPTIONS: { id: ThemeStyleId; label: string; desc: string }[] = [
@@ -76,7 +75,6 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
   onExportHtmlBundle,
   onExportPngZip,
   onExportPng,
-  onExportSvg,
 }) => {
   const sectionLabel: React.CSSProperties = {
     fontFamily: 'var(--ui-font)',
@@ -630,7 +628,7 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
               <Download size={14} /> Interactive Wallpaper (.zip)
             </button>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '6px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
               <button
                 className="pill-btn"
                 onClick={onExportPngZip}
@@ -644,13 +642,6 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
                 style={{ background: '#262934', color: '#e5e7eb', fontSize: '11px', padding: '7px 6px' }}
               >
                 PNG
-              </button>
-              <button
-                className="pill-btn"
-                onClick={onExportSvg}
-                style={{ background: '#262934', color: '#e5e7eb', fontSize: '11px', padding: '7px 6px' }}
-              >
-                SVG
               </button>
             </div>
 

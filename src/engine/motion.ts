@@ -88,8 +88,8 @@ export function evaluateMotion(
 
   const getWindOffset = (normX: number, normY: number): { dx: number; dy: number } => {
     if (preset === 'gust') {
-      // Sweeping wind wave left to right
-      const waveCenter = phase * 1.6 - 0.3;
+      // Sweeping wind wave from -0.5 to 1.5 so edge strength at phase 0 and 1 is ~0 and equal
+      const waveCenter = phase * 2.0 - 0.5;
       const dist = normX - waveCenter;
       const gustStrength = Math.exp(-(dist * dist) / 0.045);
       return {

@@ -16,6 +16,7 @@ export interface RenderOptions {
   charAges?: Map<number, number>;
   showCursor?: boolean;
   cursorBlinkOn?: boolean;
+  fontReadyKey?: string;
 }
 
 function drawCoverImage(
@@ -52,7 +53,7 @@ export function renderScene(
   config: RenderConfig,
   opts: RenderOptions
 ) {
-  const { width, height, phase, isInteractiveTypeMode, charAges, showCursor, cursorBlinkOn } = opts;
+  const { width, height, phase, isInteractiveTypeMode, charAges, showCursor, cursorBlinkOn, fontReadyKey } = opts;
   const { palette, fontFamily, fontWeight, textAlign, seed, density, motifScale, style, customBg, customBgOpacity, customMotifs } = config;
 
   // 1. Background
@@ -72,7 +73,8 @@ export function renderScene(
     width,
     height,
     seed,
-    density
+    density,
+    fontReadyKey
   );
 
   // 3. Motion
@@ -161,13 +163,4 @@ export function exportPngSnapshot(canvas: HTMLCanvasElement, filename = 'floraty
   canvas.toBlob((blob) => {
     if (blob) triggerDownloadBlob(blob, filename);
   }, 'image/png');
-}
-
-export function exportSvgSnapshot(canvas: HTMLCanvasElement, filename = 'floratype-wallpaper.svg') {
-  const dataUrl = canvas.toDataURL('image/png');
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${canvas.width}" height="${canvas.height}" viewBox="0 0 ${canvas.width} ${canvas.height}">
-  <image href="${dataUrl}" width="${canvas.width}" height="${canvas.height}" />
-</svg>`;
-  const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
-  triggerDownloadBlob(blob, filename);
 }

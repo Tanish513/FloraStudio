@@ -19,6 +19,10 @@ export interface TextLayoutResult {
 
 const anchorCache = new Map<string, TextLayoutResult>();
 
+export function clearAnchorCache() {
+  anchorCache.clear();
+}
+
 /**
  * Computes responsive typography layout and samples edge/stroke anchor points
  * from an offscreen canvas so any Google Font or custom uploaded FontFace works seamlessly.
@@ -31,10 +35,11 @@ export function computeTextLayoutAndAnchors(
   canvasWidth: number,
   canvasHeight: number,
   seed: number,
-  density: number
+  density: number,
+  fontReadyKey = 'ready'
 ): TextLayoutResult {
   const cleanText = text.length > 0 ? text : ' ';
-  const cacheKey = `${cleanText}|${fontFamily}|${fontWeight}|${textAlign}|${canvasWidth}x${canvasHeight}|${seed}|${density.toFixed(2)}`;
+  const cacheKey = `${cleanText}|${fontFamily}|${fontWeight}|${textAlign}|${canvasWidth}x${canvasHeight}|${seed}|${density.toFixed(2)}|${fontReadyKey}`;
   const cached = anchorCache.get(cacheKey);
   if (cached) return cached;
 
