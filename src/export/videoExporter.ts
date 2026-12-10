@@ -6,6 +6,8 @@ import { renderScene, triggerDownloadBlob } from '../engine/gardenEngine';
 export interface VideoExportResult {
   format: 'mp4' | 'webm';
   codec: string;
+  width: number;
+  height: number;
   note: string;
 }
 
@@ -15,33 +17,45 @@ const QUALITY_MULT: Record<ExportQuality, number> = {
   max: 1.4,
 };
 
+interface CodecCandidate {
+  codec: string;
+  muxerCodec: 'avc' | 'hevc' | 'av1';
+}
+
 async function selectSupportedCodec(
   width: number,
   height: number,
   fps: number,
   bitrate: number
-): Promise<string | null> {
+): Promise<CodecCandidate | null> {
   if (typeof VideoEncoder === 'undefined' || typeof VideoEncoder.isConfigSupported !== 'function') {
     return null;
   }
 
   const pixels = width * height;
-  const candidates =
-    pixels <= 2_073_600
-      ? ['avc1.640028', 'avc1.4d002a', 'avc1.42E01E']
-      : ['avc1.640033', 'avc1.4d0033', 'avc1.64002a', 'avc1.4d002a'];
+  const avcLevelHigh = pixels <= 2_073_600 ? 'avc1.640028' : 'avc1.640033';
+  const avcLevelMain = pixels <= 2_073_600 ? 'avc1.4d002a' : 'avc1.4d0033';
 
-  for (const codec of candidates) {
+  const candidates: CodecCandidate[] = [
+    { codec: avcLevelHigh, muxerCodec: 'avc' },
+    { codec: avcLevelMain, muxerCodec: 'avc' },
+    { codec: 'avc1.42E01E', muxerCodec: 'avc' },
+    { codec: 'hvc1.1.6.L120.B0', muxerCodec: 'hevc' },
+    { codec: 'av01.0.08M.08', muxerCodec: 'av1' },
+  ];
+
+  for (const cand of candidates) {
     try {
       const support = await VideoEncoder.isConfigSupported({
-        codec,
+        codec: cand.codec,
         width,
         height,
         bitrate,
         framerate: fps,
+        bitrateMode: 'variable',
         latencyMode: 'quality',
       });
-      if (support.supported) return codec;
+      if (support.supported) return cand;
     } catch {
       // try next candidate
     }
@@ -57,9 +71,9 @@ export async function exportLoopVideo(
   effectiveDurationSec: number,
   loopCount: 1 | 2 | 3,
   quality: ExportQuality,
+  supersample: 1 | 2,
   onProgress: (pct: number, label: string) => void
 ): Promise<VideoExportResult> {
-  // Ensure even dimensions for H.264
   const encW = width % 2 === 0 ? width : width - 1;
   const encH = height % 2 === 0 ? height : height - 1;
   const framesPerLoop = Math.max(1, Math.round(fps * effectiveDurationSec));
@@ -69,20 +83,45 @@ export async function exportLoopVideo(
   const baseBitrate = pixels > 2_073_600 ? 40_000_000 : 16_000_000;
   const bitrate = Math.round(baseBitrate * (fps / 30) * QUALITY_MULT[quality]);
 
-  const offscreen = document.createElement('canvas');
-  offscreen.width = encW;
-  offscreen.height = encH;
-  const ctx = offscreen.getContext('2d');
-  if (!ctx) throw new Error('Could not initialize 2D canvas for export');
+  // Supersampling: render at 2x when requested and downsample cleanly
+  const ss = supersample === 2 && encW <= 1920 ? 2 : 1;
+  const renderCanvas = document.createElement('canvas');
+  renderCanvas.width = encW * ss;
+  renderCanvas.height = encH * ss;
+  const rCtx = renderCanvas.getContext('2d');
+  if (!rCtx) throw new Error('Could not initialize 2D render canvas for export');
 
-  const selectedCodec = await selectSupportedCodec(encW, encH, fps, bitrate);
+  const encodeCanvas = ss === 1 ? renderCanvas : document.createElement('canvas');
+  if (ss > 1) {
+    encodeCanvas.width = encW;
+    encodeCanvas.height = encH;
+  }
+  const eCtx = ss === 1 ? rCtx : encodeCanvas.getContext('2d');
+  if (!eCtx) throw new Error('Could not initialize 2D encode canvas for export');
 
-  if (selectedCodec && typeof VideoFrame !== 'undefined') {
+  const drawExportFrame = (phase: number) => {
+    renderScene(rCtx, config, {
+      width: renderCanvas.width,
+      height: renderCanvas.height,
+      phase,
+      introProgress: 1,
+    });
+    if (ss > 1) {
+      eCtx.clearRect(0, 0, encW, encH);
+      eCtx.imageSmoothingEnabled = true;
+      eCtx.imageSmoothingQuality = 'high';
+      eCtx.drawImage(renderCanvas, 0, 0, encW, encH);
+    }
+  };
+
+  const selected = await selectSupportedCodec(encW, encH, fps, bitrate);
+
+  if (selected && typeof VideoFrame !== 'undefined') {
     const target = new ArrayBufferTarget();
     const muxer = new Muxer({
       target,
       video: {
-        codec: 'avc',
+        codec: selected.muxerCodec,
         width: encW,
         height: encH,
       },
@@ -98,11 +137,12 @@ export async function exportLoopVideo(
     });
 
     encoder.configure({
-      codec: selectedCodec,
+      codec: selected.codec,
       width: encW,
       height: encH,
       bitrate,
       framerate: fps,
+      bitrateMode: 'variable',
       latencyMode: 'quality',
     });
 
@@ -113,10 +153,10 @@ export async function exportLoopVideo(
       }
 
       const phase = (i % framesPerLoop) / framesPerLoop;
-      renderScene(ctx, config, { width: encW, height: encH, phase });
+      drawExportFrame(phase);
 
       const timestampUs = Math.round((i / fps) * 1_000_000);
-      const frame = new VideoFrame(offscreen, {
+      const frame = new VideoFrame(encodeCanvas, {
         timestamp: timestampUs,
         duration: Math.round(1_000_000 / fps),
       });
@@ -126,26 +166,26 @@ export async function exportLoopVideo(
       if (i % 5 === 0 || i === totalFrames - 1) {
         onProgress(
           Math.round(((i + 1) / totalFrames) * 95),
-          `Encoding MP4 (${selectedCodec}) ${i + 1}/${totalFrames}...`
+          `Encoding MP4 (${selected.codec}, ${encW}×${encH}${ss > 1 ? ' 2x SS' : ''}) ${i + 1}/${totalFrames}...`
         );
         await new Promise((r) => setTimeout(r, 0));
       }
     }
 
-    onProgress(98, 'Finalizing MP4 container...');
+    onProgress(98, 'Finalizing MP4 container (BT.709)...');
     await encoder.flush();
     if (encoderError) throw encoderError;
     muxer.finalize();
 
     const blob = new Blob([target.buffer], { type: 'video/mp4' });
     triggerDownloadBlob(blob, `floratype-live-${encW}x${encH}.mp4`);
-    const note = `Encoded via WebCodecs (${selectedCodec}, ${Math.round(bitrate / 1_000_000)} Mbps)`;
+    const note = `MP4 via WebCodecs (${selected.codec}, ${encW}×${encH}, ${Math.round(bitrate / 1_000_000)} Mbps, BT.709${ss > 1 ? ', 2x SS' : ''})`;
     onProgress(100, note);
-    return { format: 'mp4', codec: selectedCodec, note };
+    return { format: 'mp4', codec: selected.codec, width: encW, height: encH, note };
   }
 
-  // Fallback: MediaRecorder WebM
-  const stream = offscreen.captureStream(fps);
+  // Fallback: MediaRecorder WebM when no H.264/HEVC/AV1 encoder exists
+  const stream = encodeCanvas.captureStream(fps);
   const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
     ? 'video/webm;codecs=vp9'
     : 'video/webm';
@@ -162,7 +202,7 @@ export async function exportLoopVideo(
   recorder.start();
   for (let i = 0; i < totalFrames; i++) {
     const phase = (i % framesPerLoop) / framesPerLoop;
-    renderScene(ctx, config, { width: encW, height: encH, phase });
+    drawExportFrame(phase);
     onProgress(Math.round(((i + 1) / totalFrames) * 95), `Recording WebM fallback ${i + 1}/${totalFrames}...`);
     await new Promise((r) => setTimeout(r, 1000 / fps));
   }
@@ -171,9 +211,9 @@ export async function exportLoopVideo(
 
   const blob = new Blob(chunks, { type: 'video/webm' });
   triggerDownloadBlob(blob, `floratype-live-${encW}x${encH}.webm`);
-  const note = `WebCodecs unavailable; exported via MediaRecorder (${mimeType})`;
+  const note = `No H.264/HEVC/AV1 WebCodecs encoder available; exported WebM (${mimeType}, ${encW}×${encH}) — loop timing is approximate.`;
   onProgress(100, note);
-  return { format: 'webm', codec: mimeType, note };
+  return { format: 'webm', codec: mimeType, width: encW, height: encH, note };
 }
 
 export async function exportPngFramesZip(
@@ -194,11 +234,10 @@ export async function exportPngFramesZip(
   const zip = new JSZip();
   for (let i = 0; i < totalFrames; i++) {
     const phase = i / totalFrames;
-    renderScene(ctx, config, { width, height, phase });
+    renderScene(ctx, config, { width, height, phase, introProgress: 1 });
     const blob = await new Promise<Blob | null>((resolve) => offscreen.toBlob(resolve, 'image/png'));
     if (blob) {
       const num = String(i + 1).padStart(4, '0');
-      // Use STORE compression for PNGs (already compressed) to keep memory & CPU bounded
       zip.file(`frame_${num}.png`, blob, { compression: 'STORE' });
     }
     if (i % 4 === 0 || i === totalFrames - 1) {

@@ -505,7 +505,9 @@ export function renderScene(
   }
 
   const effGrain = grain * grainScale;
-  if (effGrain > 0.01) {
+  const ditherFloor = config.bgGradient?.enabled || vignette > 0.01 ? 0.035 : 0;
+  const finalGrainAlpha = Math.max(effGrain * 0.08, ditherFloor);
+  if (finalGrainAlpha > 0.005) {
     ctx.save();
     const tiles = getGrainTiles();
     // Periodic animated film grain (cycles 4 pre-generated tiles cleanly across phase)
@@ -518,7 +520,7 @@ export function renderScene(
         pattern.setTransform(new DOMMatrix().translate(shiftX, shiftY).scale(u, u));
       }
       ctx.globalCompositeOperation = 'soft-light';
-      ctx.globalAlpha = effGrain * 0.08;
+      ctx.globalAlpha = finalGrainAlpha;
       ctx.fillStyle = pattern;
       ctx.fillRect(0, 0, width, height);
     }

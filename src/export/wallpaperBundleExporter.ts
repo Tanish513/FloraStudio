@@ -3,12 +3,12 @@ import { RenderConfig } from '../types';
 import { triggerDownloadBlob } from '../engine/gardenEngine';
 import wallpaperScript from '../wallpaper/dist.iife.js?raw';
 
-const GOOGLE_FONT_CSS_MAP: Record<string, string> = {
-  'Playfair Display': 'https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700&display=swap',
-  Syne: 'https://fonts.googleapis.com/css2?family=Syne:wght@800&display=swap',
-  'Space Grotesk': 'https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@700&display=swap',
-  Inter: 'https://fonts.googleapis.com/css2?family=Inter:wght@700&display=swap',
-  'DM Mono': 'https://fonts.googleapis.com/css2?family=DM+Mono:wght@500&display=swap',
+const GOOGLE_FONT_SLUG_MAP: Record<string, string> = {
+  'Playfair Display': 'Playfair+Display',
+  Syne: 'Syne',
+  'Space Grotesk': 'Space+Grotesk',
+  Inter: 'Inter',
+  'DM Mono': 'DM+Mono',
 };
 
 async function blobToBase64DataUrl(blob: Blob): Promise<string> {
@@ -24,28 +24,36 @@ async function buildEmbeddedFontCss(
   fontFamily: string,
   fontWeight: number,
   customFontDataUrl?: string
-): Promise<string> {
+): Promise<{ css: string; warning?: string }> {
+  const cleanName = fontFamily.split(',')[0].replace(/["']/g, '').trim();
   if (customFontDataUrl) {
-    const cleanName = fontFamily.split(',')[0].replace(/["']/g, '').trim();
-    return `@font-face {
+    return {
+      css: `@font-face {
   font-family: '${cleanName}';
   src: url('${customFontDataUrl}');
   font-weight: ${fontWeight};
   font-style: normal;
   font-display: block;
-}`;
+}`,
+    };
   }
 
-  const matchedKey = Object.keys(GOOGLE_FONT_CSS_MAP).find((k) => fontFamily.includes(k));
-  if (!matchedKey) return '';
+  const matchedKey = Object.keys(GOOGLE_FONT_SLUG_MAP).find((k) => fontFamily.includes(k));
+  if (!matchedKey) {
+    return {
+      css: '',
+      warning: `Font "${cleanName}" is a system font; bundled fallback stack will be used if missing on target device.`,
+    };
+  }
 
+  const cssUrl = `https://fonts.googleapis.com/css2?family=${GOOGLE_FONT_SLUG_MAP[matchedKey]}:wght@${fontWeight}&display=swap`;
   try {
-    const cssResp = await fetch(GOOGLE_FONT_CSS_MAP[matchedKey]);
-    if (!cssResp.ok) return '';
+    const cssResp = await fetch(cssUrl);
+    if (!cssResp.ok) throw new Error(`HTTP ${cssResp.status}`);
     let cssText = await cssResp.text();
 
-    // Replace remote url(...) font files with inline base64 data URLs for offline use
     const urlMatches = Array.from(cssText.matchAll(/url\((https:\/\/[^)]+)\)/g));
+    let embeddedCount = 0;
     for (const match of urlMatches) {
       const fontUrl = match[1];
       try {
@@ -54,35 +62,51 @@ async function buildEmbeddedFontCss(
           const blob = await fontResp.blob();
           const dataUrl = await blobToBase64DataUrl(blob);
           cssText = cssText.replace(fontUrl, dataUrl);
+          embeddedCount++;
         }
       } catch {
-        // Keep remote URL if individual font fetch fails
+        // continue
       }
     }
-    return cssText;
+    if (embeddedCount === 0) {
+      throw new Error('Could not embed any font binary');
+    }
+    return { css: cssText };
   } catch {
-    return '';
+    return {
+      css: `/* Offline fallback font rule for ${cleanName} */`,
+      warning: `Could not fetch Google Font "${cleanName}" (weight ${fontWeight}) for offline embedding; exported wallpaper will use local/fallback serif/sans fonts.`,
+    };
   }
 }
 
 export async function buildLiveWallpaperHtml(
   config: RenderConfig,
   customFontDataUrl?: string
-): Promise<string> {
-  const fontCss = await buildEmbeddedFontCss(config.fontFamily, config.fontWeight, customFontDataUrl);
+): Promise<{ html: string; fontWarning?: string }> {
+  const { css: fontCss, warning: fontWarning } = await buildEmbeddedFontCss(
+    config.fontFamily,
+    config.fontWeight,
+    customFontDataUrl
+  );
+
+  // Append universal offline fallback family when font embedding failed
+  const safeFontFamily = fontWarning
+    ? `${config.fontFamily}, Georgia, system-ui, sans-serif`
+    : config.fontFamily;
 
   const serializedConfig = {
     ...config,
+    fontFamily: safeFontFamily,
     maxFps: 30 as const,
     customMotifs: config.customMotifs.map((m) => m.dataUrl),
     customBg: config.customBg?.dataUrl ?? null,
   };
 
-  // Escape </script> sequences inside inline JSON/script safely
   const safeConfigJson = JSON.stringify(serializedConfig).replace(/<\//g, '<\\/');
   const safeScript = wallpaperScript.replace(/<\/script>/gi, '<\\/script>');
 
-  return `<!doctype html>
+  const html = `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
@@ -111,6 +135,7 @@ export async function buildLiveWallpaperHtml(
   <script>${safeScript}</script>
 </body>
 </html>`;
+  return { html, fontWarning };
 }
 
 /**
@@ -121,9 +146,9 @@ export async function exportLiveWallpaperBundle(
   config: RenderConfig,
   onProgress: (pct: number, label: string) => void,
   customFontDataUrl?: string
-) {
+): Promise<{ fontWarning?: string }> {
   onProgress(20, 'Embedding fonts & studio engine...');
-  const html = await buildLiveWallpaperHtml(config, customFontDataUrl);
+  const { html, fontWarning } = await buildLiveWallpaperHtml(config, customFontDataUrl);
 
   const livelyInfo = {
     AppVersion: '1.0.0',
@@ -179,6 +204,29 @@ export async function exportLiveWallpaperBundle(
     title: `FloraType — ${config.text || 'Live Wallpaper'}`,
     type: 'web',
     file: 'index.html',
+    general: {
+      properties: {
+        speed: { text: 'Animation Speed', type: 'slider', min: 0.25, max: 2.0, value: config.speed },
+        intensity: { text: 'Motion Intensity', type: 'slider', min: 0, max: 1, value: config.intensity },
+        ambientamount: {
+          text: 'Ambient Petals',
+          type: 'slider',
+          min: 0,
+          max: 1,
+          value: config.ambient ? config.ambientAmount : 0,
+        },
+        quality: {
+          text: 'Quality Mode',
+          type: 'combo',
+          value: config.qualityMode || 'auto',
+          options: [
+            { label: 'Auto', value: 'auto' },
+            { label: 'High', value: 'high' },
+            { label: 'Battery', value: 'battery' },
+          ],
+        },
+      },
+    },
   };
 
   const zip = new JSZip();
@@ -192,7 +240,7 @@ export async function exportLiveWallpaperBundle(
 =======================================================
 - Works 100% offline with embedded fonts and custom assets.
 - Automatically pauses when hidden/minimized to save battery/GPU.
-- Supports pointer/touch interaction & Lively live sliders (Speed, Intensity, Ambient Petals).
+- Supports pointer/touch interaction & Lively/Wallpaper Engine live sliders (Speed, Intensity, Ambient Petals, Quality).
 
 How to use:
 1. Windows (Lively Wallpaper - Free): Drag and drop this .zip file directly into Lively Wallpaper.
@@ -204,5 +252,6 @@ How to use:
   onProgress(85, 'Compressing live wallpaper bundle...');
   const blob = await zip.generateAsync({ type: 'blob' });
   triggerDownloadBlob(blob, 'floratype-live-wallpaper.zip');
-  onProgress(100, 'Live Wallpaper bundle downloaded!');
+  onProgress(100, fontWarning ? `Bundle downloaded (${fontWarning})` : 'Live Wallpaper bundle downloaded!');
+  return { fontWarning };
 }

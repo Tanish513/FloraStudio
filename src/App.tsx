@@ -10,7 +10,8 @@ import { PointerSpring } from './engine/pointerSpring';
 import { clearAnchorCache } from './engine/glyphAnchors';
 import { exportLoopVideo, exportPngFramesZip } from './export/videoExporter';
 import { exportApngLoop } from './export/apngExporter';
-import { exportLiveWallpaperBundle } from './export/wallpaperBundleExporter';
+import { exportAnimatedGif, exportAnimatedWebp } from './export/gifWebpExporter';
+import { buildLiveWallpaperHtml, exportLiveWallpaperBundle } from './export/wallpaperBundleExporter';
 import {
   AppMode,
   AspectRatioId,
@@ -108,6 +109,7 @@ export function App() {
   const [exportStatus, setExportStatus] = useState({ active: false, pct: 0, label: '' });
   const [exportNote, setExportNote] = useState('');
   const [exportQuality, setExportQuality] = useState<ExportQuality>('high');
+  const [exportSupersample, setExportSupersample] = useState<1 | 2>(2);
   const [exportLoops, setExportLoops] = useState<1 | 2 | 3>(1);
   const [exportFps, setExportFps] = useState<30 | 60>(30);
   const [isPaused, setIsPaused] = useState(false);
@@ -124,6 +126,7 @@ export function App() {
       renderScene,
       SceneTransitionController,
       PointerSpring,
+      buildLiveWallpaperHtml,
       getConfig: () => config,
       setConfig: (patch: Partial<RenderConfig>) => setConfig((c) => ({ ...c, ...patch })),
     };
@@ -150,6 +153,7 @@ export function App() {
       renderScene,
       SceneTransitionController,
       PointerSpring,
+      buildLiveWallpaperHtml,
       getConfig: () => config,
       setConfig: (patch: Partial<RenderConfig>) => setConfig((c) => ({ ...c, ...patch })),
     };
@@ -168,6 +172,7 @@ export function App() {
       renderScene,
       SceneTransitionController,
       PointerSpring,
+      buildLiveWallpaperHtml,
       getConfig: () => config,
       setConfig: (patch: Partial<RenderConfig>) => setConfig((c) => ({ ...c, ...patch })),
     };
@@ -283,8 +288,9 @@ export function App() {
     const effDur = preset.durationSec / Math.max(0.25, config.speed);
     const w = customW ?? (is4k ? ar.hdWidth : ar.width);
     const h = customH ?? (is4k ? ar.hdHeight : ar.height);
+    const ss: 1 | 2 = w <= 1440 ? exportSupersample : 1;
     runExport(async () => {
-      const res = await exportLoopVideo(config, w, h, exportFps, effDur, exportLoops, exportQuality, (pct, label) => {
+      const res = await exportLoopVideo(config, w, h, exportFps, effDur, exportLoops, exportQuality, ss, (pct, label) => {
         setExportStatus({ active: true, pct, label });
       });
       setExportNote(res.note);
@@ -313,6 +319,28 @@ export function App() {
     });
   };
 
+  const handleExportWebp = () => {
+    const ar = ASPECT_RATIOS.find((a) => a.id === config.aspectRatio) ?? ASPECT_RATIOS[0];
+    const preset = MOTION_PRESETS.find((m) => m.id === config.motion) ?? MOTION_PRESETS[0];
+    const effDur = preset.durationSec / Math.max(0.25, config.speed);
+    runExport(async () => {
+      await exportAnimatedWebp(config, Math.min(1080, ar.width), Math.min(1080, ar.height), exportFps, effDur, (pct, label) => {
+        setExportStatus({ active: true, pct, label });
+      });
+    });
+  };
+
+  const handleExportGif = () => {
+    const ar = ASPECT_RATIOS.find((a) => a.id === config.aspectRatio) ?? ASPECT_RATIOS[0];
+    const preset = MOTION_PRESETS.find((m) => m.id === config.motion) ?? MOTION_PRESETS[0];
+    const effDur = preset.durationSec / Math.max(0.25, config.speed);
+    runExport(async () => {
+      await exportAnimatedGif(config, ar.width, ar.height, exportFps, effDur, (pct, label) => {
+        setExportStatus({ active: true, pct, label });
+      });
+    });
+  };
+
   const handleAddScene = () => {
     setConfig((c) => {
       if (c.scenes.length >= 8) return c;
@@ -335,15 +363,15 @@ export function App() {
   const handleExportHtmlBundle = () => {
     const activeFont = fonts.find((f) => f.family === config.fontFamily);
     runExport(async () => {
-      // Default introEnabled=true in live wallpaper unless user explicitly disabled
       const exportCfg: RenderConfig = { ...config, introEnabled: true };
-      await exportLiveWallpaperBundle(
+      const { fontWarning } = await exportLiveWallpaperBundle(
         exportCfg,
         (pct, label) => {
           setExportStatus({ active: true, pct, label });
         },
         activeFont?.dataUrl
       );
+      if (fontWarning) setExportNote(fontWarning);
     });
   };
 
@@ -425,9 +453,11 @@ export function App() {
           exportStatus={exportStatus}
           exportNote={exportNote}
           exportQuality={exportQuality}
+          exportSupersample={exportSupersample}
           exportLoops={exportLoops}
           exportFps={exportFps}
           onChangeExportQuality={setExportQuality}
+          onChangeExportSupersample={setExportSupersample}
           onChangeExportLoops={setExportLoops}
           onChangeExportFps={setExportFps}
           onChangeText={(text) => setConfig((c) => ({ ...c, text }))}
@@ -488,6 +518,8 @@ export function App() {
           onExportMp4={(is4k) => handleExportMp4(undefined, undefined, is4k)}
           onExportPreset={(w, h) => handleExportMp4(w, h, false)}
           onExportApng={handleExportApng}
+          onExportWebp={handleExportWebp}
+          onExportGif={handleExportGif}
           onExportHtmlBundle={handleExportHtmlBundle}
           onExportPngZip={handleExportPngZip}
           onExportPng={() => canvasRef.current && exportPngSnapshot(canvasRef.current)}

@@ -22,9 +22,11 @@ interface StudioSidebarProps {
   exportStatus: { active: boolean; pct: number; label: string };
   exportNote: string;
   exportQuality: ExportQuality;
+  exportSupersample: 1 | 2;
   exportLoops: 1 | 2 | 3;
   exportFps: 30 | 60;
   onChangeExportQuality: (q: ExportQuality) => void;
+  onChangeExportSupersample: (ss: 1 | 2) => void;
   onChangeExportLoops: (l: 1 | 2 | 3) => void;
   onChangeExportFps: (fps: 30 | 60) => void;
   onChangeText: (text: string) => void;
@@ -71,6 +73,8 @@ interface StudioSidebarProps {
   onExportMp4: (is4k: boolean) => void;
   onExportPreset: (w: number, h: number) => void;
   onExportApng: () => void;
+  onExportWebp: () => void;
+  onExportGif: () => void;
   onExportHtmlBundle: () => void;
   onExportPngZip: () => void;
   onExportPng: () => void;
@@ -91,9 +95,11 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
   exportStatus,
   exportNote,
   exportQuality,
+  exportSupersample,
   exportLoops,
   exportFps,
   onChangeExportQuality,
+  onChangeExportSupersample,
   onChangeExportLoops,
   onChangeExportFps,
   onChangeText,
@@ -140,6 +146,8 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
   onExportMp4,
   onExportPreset,
   onExportApng,
+  onExportWebp,
+  onExportGif,
   onExportHtmlBundle,
   onExportPngZip,
   onExportPng,
@@ -1069,7 +1077,7 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
           </div>
         ) : (
           <>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '6px', fontSize: '11px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: '5px', fontSize: '11px' }}>
               <select
                 aria-label="Export FPS"
                 value={exportFps}
@@ -1085,9 +1093,18 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
                 onChange={(e) => onChangeExportQuality(e.target.value as ExportQuality)}
                 style={{ background: '#111216', color: '#e5e7eb', border: '1px solid rgba(255,255,255,0.12)', borderRadius: '6px', padding: '5px' }}
               >
-                <option value="standard">Standard</option>
+                <option value="standard">Std</option>
                 <option value="high">High</option>
                 <option value="max">Max</option>
+              </select>
+              <select
+                aria-label="Export supersampling"
+                value={exportSupersample}
+                onChange={(e) => onChangeExportSupersample(Number(e.target.value) as 1 | 2)}
+                style={{ background: '#111216', color: '#e5e7eb', border: '1px solid rgba(255,255,255,0.12)', borderRadius: '6px', padding: '5px' }}
+              >
+                <option value={1}>High 1x</option>
+                <option value={2}>Ultra 2x</option>
               </select>
               <select
                 aria-label="Export loop count"
@@ -1130,25 +1147,39 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
               <Download size={14} /> Interactive Wallpaper (.zip)
             </button>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '6px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '5px' }}>
               <button
                 className="pill-btn"
                 onClick={onExportApng}
-                style={{ background: '#262934', color: '#e5e7eb', fontSize: '11px', padding: '7px 6px' }}
+                style={{ background: '#262934', color: '#e5e7eb', fontSize: '10px', padding: '6px 4px' }}
               >
                 APNG
               </button>
               <button
                 className="pill-btn"
-                onClick={onExportPngZip}
-                style={{ background: '#262934', color: '#e5e7eb', fontSize: '11px', padding: '7px 6px' }}
+                onClick={onExportWebp}
+                style={{ background: '#262934', color: '#e5e7eb', fontSize: '10px', padding: '6px 4px' }}
               >
-                Frames .zip
+                WebP
+              </button>
+              <button
+                className="pill-btn"
+                onClick={onExportGif}
+                style={{ background: '#262934', color: '#e5e7eb', fontSize: '10px', padding: '6px 4px' }}
+              >
+                GIF
+              </button>
+              <button
+                className="pill-btn"
+                onClick={onExportPngZip}
+                style={{ background: '#262934', color: '#e5e7eb', fontSize: '10px', padding: '6px 4px' }}
+              >
+                .zip
               </button>
               <button
                 className="pill-btn"
                 onClick={onExportPng}
-                style={{ background: '#262934', color: '#e5e7eb', fontSize: '11px', padding: '7px 6px' }}
+                style={{ background: '#262934', color: '#e5e7eb', fontSize: '10px', padding: '6px 4px' }}
               >
                 PNG
               </button>
@@ -1179,10 +1210,10 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
               </button>
               <button
                 className="pill-btn"
-                onClick={() => onExportMp4(true)}
+                onClick={() => onExportPreset(3840, 2160)}
                 style={{ background: '#111216', color: '#cbd5e1', fontSize: '10px', padding: '6px' }}
               >
-                4K / Hi-Res MP4
+                Desktop 3840×2160
               </button>
             </div>
 
