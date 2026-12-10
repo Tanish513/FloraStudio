@@ -54,6 +54,7 @@ export interface FontOption {
   family: string;
   weight: number;
   category: 'serif' | 'sans' | 'mono' | 'custom';
+  dataUrl?: string;
 }
 
 export type TextAlign = 'left' | 'center' | 'right';
@@ -71,6 +72,7 @@ export interface RenderConfig {
   grain: number; // 0 to 1.0
   vignette: number; // 0 to 1.0
   maxFps: 30 | 60;
+  interactive: boolean;
   bgGradient: {
     enabled: boolean;
     color2: string;

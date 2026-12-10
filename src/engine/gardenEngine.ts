@@ -19,6 +19,7 @@ export interface RenderOptions {
   showCursor?: boolean;
   cursorBlinkOn?: boolean;
   fontReadyKey?: string;
+  pointer?: { x: number; y: number; active: boolean };
 }
 
 // Reusable offscreen canvases for DOF, Neon glow, film grain, and static bg/text caching
@@ -166,7 +167,7 @@ export function renderScene(
   );
 
   // 3. Motion
-  const motion = evaluateMotion(config.motion, phase, isInteractiveTypeMode, config.intensity, seed);
+  const motion = evaluateMotion(config.motion, phase, isInteractiveTypeMode, config.intensity, seed, opts.pointer);
 
   const drawLayer = (targetCtx: CanvasRenderingContext2D, layer: 'back' | 'front') => {
     const rc: ThemeRenderContext = {

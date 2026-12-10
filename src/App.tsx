@@ -67,6 +67,7 @@ export function App() {
     grain: 0.2,
     vignette: 0.25,
     maxFps: 60,
+    interactive: true,
     bgGradient: { enabled: false, color2: '#1a1a2e', angle: 135 },
     palette: loadSavedCustomPalette() ?? PALETTES[0],
     fontFamily: BUILT_IN_FONTS[0].family,
@@ -185,6 +186,7 @@ export function App() {
 
   const handleUploadFont = useCallback(async (file: File) => {
     const familyName = `CustomFont_${Date.now()}`;
+    const dataUrl = await readFileAsDataUrl(file);
     const buffer = await file.arrayBuffer();
     const fontFace = new FontFace(familyName, buffer);
     await fontFace.load();
@@ -195,6 +197,7 @@ export function App() {
       family: `"${familyName}", sans-serif`,
       weight: 700,
       category: 'custom',
+      dataUrl,
     };
     await ensureFontLoaded(newFont.family, newFont.weight);
     clearAnchorCache();
@@ -238,10 +241,15 @@ export function App() {
   };
 
   const handleExportHtmlBundle = () => {
+    const activeFont = fonts.find((f) => f.family === config.fontFamily);
     runExport(async () => {
-      await exportLiveWallpaperBundle(config, (pct, label) => {
-        setExportStatus({ active: true, pct, label });
-      });
+      await exportLiveWallpaperBundle(
+        config,
+        (pct, label) => {
+          setExportStatus({ active: true, pct, label });
+        },
+        activeFont?.dataUrl
+      );
     });
   };
 

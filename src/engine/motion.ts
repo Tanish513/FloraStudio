@@ -27,7 +27,8 @@ export function evaluateMotion(
   phase: number,
   isInteractiveTypeMode = false,
   intensity = 0.7,
-  seed = 1337
+  seed = 1337,
+  pointer?: { x: number; y: number; active: boolean }
 ): MotionFrame {
   const tau = Math.PI * 2;
   const sin1 = Math.sin(phase * tau);
@@ -115,13 +116,25 @@ export function evaluateMotion(
       };
     }
     if (preset === 'reach') {
-      const lx = Math.cos(p * tau) * 0.7;
-      const ly = Math.sin(p * tau) * 0.45 - 0.2;
+      const lx = pointer?.active ? pointer.x - 0.5 : Math.cos(p * tau) * 0.7;
+      const ly = pointer?.active ? pointer.y - 0.5 : Math.sin(p * tau) * 0.45 - 0.2;
       const dx = (lx - (normX - 0.5)) * 24 * Math.max(0.25, intensity) + noiseDx * 0.6;
       const dy = (ly - (normY - 0.5)) * 24 * Math.max(0.25, intensity) + noiseDy * 0.6;
       return { dx, dy };
     }
-    return { dx: noiseDx, dy: noiseDy };
+    let dx = noiseDx;
+    let dy = noiseDy;
+    if (pointer?.active) {
+      const pdx = normX - pointer.x;
+      const pdy = normY - pointer.y;
+      const dist = Math.hypot(pdx, pdy);
+      if (dist < 0.25 && dist > 1e-4) {
+        const push = (1 - dist / 0.25) * 26;
+        dx += (pdx / dist) * push;
+        dy += (pdy / dist) * push;
+      }
+    }
+    return { dx, dy };
   };
 
   return {
