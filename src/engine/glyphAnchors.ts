@@ -1,10 +1,19 @@
-import { CharLayout, GlyphAnchor } from '../types';
+import { CharLayout, GlyphAnchor, TextAlign } from '../types';
 import { hashString, mulberry32 } from './prng';
 
+export interface LineLayout {
+  text: string;
+  x: number;
+  y: number;
+  width: number;
+}
+
 export interface TextLayoutResult {
+  lines: LineLayout[];
   chars: CharLayout[];
   anchors: GlyphAnchor[];
   fontSize: number;
+  fontWeight: number;
   totalWidth: number;
 }
 
@@ -17,13 +26,15 @@ const anchorCache = new Map<string, TextLayoutResult>();
 export function computeTextLayoutAndAnchors(
   text: string,
   fontFamily: string,
+  fontWeight: number,
+  textAlign: TextAlign,
   canvasWidth: number,
   canvasHeight: number,
   seed: number,
   density: number
 ): TextLayoutResult {
   const cleanText = text.length > 0 ? text : ' ';
-  const cacheKey = `${cleanText}|${fontFamily}|${canvasWidth}x${canvasHeight}|${seed}|${density.toFixed(2)}`;
+  const cacheKey = `${cleanText}|${fontFamily}|${fontWeight}|${textAlign}|${canvasWidth}x${canvasHeight}|${seed}|${density.toFixed(2)}`;
   const cached = anchorCache.get(cacheKey);
   if (cached) return cached;
 
@@ -36,7 +47,7 @@ export function computeTextLayoutAndAnchors(
   const offscreen = document.createElement('canvas');
   const ctx = offscreen.getContext('2d');
   if (!ctx) {
-    return { chars: [], anchors: [], fontSize: 120, totalWidth: 0 };
+    return { lines: [], chars: [], anchors: [], fontSize: 120, fontWeight, totalWidth: 0 };
   }
 
   // Split into lines if text is long or contains newlines
@@ -75,9 +86,9 @@ export function computeTextLayoutAndAnchors(
     fontSize = Math.min(fontSize, (canvasHeight * 0.72) / (lines.length * 1.24));
   }
 
-  const maxTargetWidth = canvasWidth * 0.82;
+  const maxTargetWidth = canvasWidth * 0.8;
   for (let attempt = 0; attempt < 14; attempt++) {
-    ctx.font = `900 ${fontSize}px ${fontFamily}`;
+    ctx.font = `${fontWeight} ${fontSize}px ${fontFamily}`;
     let widest = 0;
     for (const line of lines) {
       widest = Math.max(widest, ctx.measureText(line).width);
@@ -86,26 +97,37 @@ export function computeTextLayoutAndAnchors(
     fontSize *= maxTargetWidth / widest;
   }
 
-  const lineHeight = fontSize * (lines.length > 2 ? 1.24 : 1.12);
+  const lineHeight = fontSize * (lines.length > 2 ? 1.28 : 1.08);
   const totalBlockHeight = lines.length * lineHeight;
   const startY = canvasHeight / 2 - totalBlockHeight / 2 + lineHeight * 0.76;
 
+  const lineLayouts: LineLayout[] = [];
   const chars: CharLayout[] = [];
   let globalIndex = 0;
   let wordIndex = 0;
   let maxLineWidth = 0;
 
-  ctx.font = `900 ${fontSize}px ${fontFamily}`;
+  ctx.font = `${fontWeight} ${fontSize}px ${fontFamily}`;
+  const lineWidths = lines.map((l) => ctx.measureText(l).width);
+  for (const lw of lineWidths) maxLineWidth = Math.max(maxLineWidth, lw);
+  const blockLeft = canvasWidth / 2 - maxLineWidth / 2;
+
   lines.forEach((line, lineIdx) => {
-    const lineWidth = ctx.measureText(line).width;
-    maxLineWidth = Math.max(maxLineWidth, lineWidth);
-    let cursorX = canvasWidth / 2 - lineWidth / 2;
+    const lineWidth = lineWidths[lineIdx];
+    let lineX = canvasWidth / 2 - lineWidth / 2;
+    if (textAlign === 'left') lineX = blockLeft;
+    else if (textAlign === 'right') lineX = blockLeft + (maxLineWidth - lineWidth);
+
     const baselineY = startY + lineIdx * lineHeight;
+    lineLayouts.push({ text: line, x: lineX, y: baselineY, width: lineWidth });
 
     for (let i = 0; i < line.length; i++) {
       const ch = line[i];
-      const metrics = ctx.measureText(ch);
-      const charW = metrics.width;
+      // Use cumulative prefix width so kerning pairs match whole-line fillText exactly
+      const prefixW = i === 0 ? 0 : ctx.measureText(line.slice(0, i)).width;
+      const nextPrefixW = ctx.measureText(line.slice(0, i + 1)).width;
+      const charW = Math.max(1, nextPrefixW - prefixW);
+
       if (ch === ' ') {
         wordIndex++;
       } else {
@@ -113,14 +135,13 @@ export function computeTextLayoutAndAnchors(
           char: ch,
           index: globalIndex,
           wordIndex,
-          x: cursorX,
+          x: lineX + prefixW,
           y: baselineY,
           width: charW,
           height: fontSize * 0.78,
           fontSize,
         });
       }
-      cursorX += charW;
       globalIndex++;
     }
     wordIndex++;
@@ -149,7 +170,7 @@ export function computeTextLayoutAndAnchors(
     ctx.clearRect(0, 0, sw, sh);
     ctx.save();
     ctx.scale(scaleFactor, scaleFactor);
-    ctx.font = `900 ${chLayout.fontSize}px ${fontFamily}`;
+    ctx.font = `${fontWeight} ${chLayout.fontSize}px ${fontFamily}`;
     ctx.fillStyle = '#ffffff';
     ctx.fillText(chLayout.char, pad, chLayout.fontSize * 0.92 + pad);
     ctx.restore();
@@ -200,9 +221,11 @@ export function computeTextLayoutAndAnchors(
   }
 
   const result: TextLayoutResult = {
+    lines: lineLayouts,
     chars,
     anchors,
     fontSize,
+    fontWeight,
     totalWidth: maxLineWidth,
   };
   anchorCache.set(cacheKey, result);

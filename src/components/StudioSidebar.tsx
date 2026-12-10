@@ -1,5 +1,8 @@
 import React from 'react';
 import {
+  AlignCenter,
+  AlignLeft,
+  AlignRight,
   Download,
   Film,
   Image as ImageIcon,
@@ -11,7 +14,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { ASPECT_RATIOS, BUILT_IN_FONTS, MOTION_PRESETS, PALETTES } from '../constants/presets';
-import { AspectRatioId, FontOption, MotionPresetId, Palette, RenderConfig, ThemeStyleId } from '../types';
+import { AspectRatioId, FontOption, MotionPresetId, Palette, RenderConfig, TextAlign, ThemeStyleId } from '../types';
 
 interface StudioSidebarProps {
   config: RenderConfig;
@@ -23,6 +26,7 @@ interface StudioSidebarProps {
   onChangeMotion: (motion: MotionPresetId) => void;
   onChangePalette: (palette: Palette) => void;
   onChangeFont: (family: string) => void;
+  onChangeTextAlign: (align: TextAlign) => void;
   onChangeAspectRatio: (ar: AspectRatioId) => void;
   onChangeDensity: (d: number) => void;
   onChangeScale: (s: number) => void;
@@ -58,6 +62,7 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
   onChangeMotion,
   onChangePalette,
   onChangeFont,
+  onChangeTextAlign,
   onChangeAspectRatio,
   onChangeDensity,
   onChangeScale,
@@ -363,6 +368,45 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
             </option>
           ))}
         </select>
+
+        {/* Text Alignment */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '6px', marginBottom: '10px' }}>
+          {(
+            [
+              ['left', 'Left', AlignLeft],
+              ['center', 'Center', AlignCenter],
+              ['right', 'Right', AlignRight],
+            ] as const
+          ).map(([val, label, Icon]) => {
+            const active = config.textAlign === val;
+            return (
+              <button
+                key={val}
+                type="button"
+                aria-label={`Align ${label}`}
+                aria-pressed={active}
+                className="studio-card-btn"
+                onClick={() => onChangeTextAlign(val)}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '5px',
+                  padding: '6px 8px',
+                  borderRadius: '8px',
+                  cursor: 'pointer',
+                  fontSize: '11px',
+                  fontFamily: 'var(--ui-font)',
+                  background: active ? '#ffffff' : '#09090b',
+                  color: active ? '#111111' : '#d1d5db',
+                  border: active ? '1px solid #ffffff' : '1px solid rgba(255,255,255,0.14)',
+                }}
+              >
+                <Icon size={12} /> {label}
+              </button>
+            );
+          })}
+        </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', fontSize: '11px' }}>
           <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', color: '#9ca3af' }}>

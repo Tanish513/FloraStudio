@@ -53,7 +53,7 @@ export function renderScene(
   opts: RenderOptions
 ) {
   const { width, height, phase, isInteractiveTypeMode, charAges, showCursor, cursorBlinkOn } = opts;
-  const { palette, fontFamily, seed, density, motifScale, style, customBg, customBgOpacity, customMotifs } = config;
+  const { palette, fontFamily, fontWeight, textAlign, seed, density, motifScale, style, customBg, customBgOpacity, customMotifs } = config;
 
   // 1. Background
   ctx.fillStyle = palette.bg;
@@ -67,6 +67,8 @@ export function renderScene(
   const layout = computeTextLayoutAndAnchors(
     config.text,
     fontFamily,
+    fontWeight,
+    textAlign,
     width,
     height,
     seed,
@@ -116,17 +118,17 @@ export function renderScene(
   // 4. Back Layer (behind letters)
   drawLayer('back');
 
-  // 5. Typography
+  // 5. Typography (render whole lines to preserve native kerning & ligatures)
   ctx.save();
   ctx.fillStyle = palette.text;
-  ctx.font = `900 ${layout.fontSize}px ${fontFamily}`;
+  ctx.font = `${layout.fontWeight} ${layout.fontSize}px ${fontFamily}`;
   if (style === 'neon') {
     ctx.shadowColor = palette.secondary + '66';
     ctx.shadowBlur = 18;
   }
 
-  for (const ch of layout.chars) {
-    ctx.fillText(ch.char, ch.x, ch.y);
+  for (const line of layout.lines) {
+    ctx.fillText(line.text, line.x, line.y);
   }
 
   // Optional blinking cursor in Type mode

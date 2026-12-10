@@ -63,9 +63,9 @@ export const ASPECT_RATIOS: AspectRatioOption[] = [
 ];
 
 export const BUILT_IN_FONTS: FontOption[] = [
-  { id: 'playfair', name: 'Playfair Display', family: '"Playfair Display", Georgia, serif', category: 'serif' },
-  { id: 'syne', name: 'Syne Bold', family: '"Syne", sans-serif', category: 'sans' },
-  { id: 'space-grotesk', name: 'Space Grotesk', family: '"Space Grotesk", sans-serif', category: 'sans' },
-  { id: 'inter', name: 'Inter Display', family: '"Inter", sans-serif', category: 'sans' },
-  { id: 'dm-mono', name: 'DM Mono', family: '"DM Mono", monospace', category: 'mono' },
+  { id: 'playfair', name: 'Playfair Display', family: '"Playfair Display", Georgia, serif', weight: 700, category: 'serif' },
+  { id: 'syne', name: 'Syne Bold', family: '"Syne", sans-serif', weight: 800, category: 'sans' },
+  { id: 'space-grotesk', name: 'Space Grotesk', family: '"Space Grotesk", sans-serif', weight: 700, category: 'sans' },
+  { id: 'inter', name: 'Inter Display', family: '"Inter", sans-serif', weight: 700, category: 'sans' },
+  { id: 'dm-mono', name: 'DM Mono', family: '"DM Mono", monospace', weight: 500, category: 'mono' },
 ];

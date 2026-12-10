@@ -14,6 +14,7 @@ import {
   MotionPresetId,
   Palette,
   RenderConfig,
+  TextAlign,
   ThemeStyleId,
 } from './types';
 
@@ -43,6 +44,8 @@ export function App() {
     motion: 'breathe',
     palette: PALETTES[0],
     fontFamily: BUILT_IN_FONTS[0].family,
+    fontWeight: BUILT_IN_FONTS[0].weight,
+    textAlign: 'center',
     seed: 1337,
     density: 1.0,
     motifScale: 1.0,
@@ -145,10 +148,11 @@ export function App() {
       id: familyName,
       name: file.name.replace(/\.[^/.]+$/, ''),
       family: `"${familyName}", sans-serif`,
+      weight: 700,
       category: 'custom',
     };
     setFonts((prev) => [...prev, newFont]);
-    setConfig((c) => ({ ...c, fontFamily: newFont.family }));
+    setConfig((c) => ({ ...c, fontFamily: newFont.family, fontWeight: 700 }));
   }, []);
 
   const runExport = async (fn: () => Promise<void>) => {
@@ -218,7 +222,11 @@ export function App() {
           onChangeStyle={(style: ThemeStyleId) => setConfig((c) => ({ ...c, style }))}
           onChangeMotion={(motion: MotionPresetId) => setConfig((c) => ({ ...c, motion }))}
           onChangePalette={(palette: Palette) => setConfig((c) => ({ ...c, palette }))}
-          onChangeFont={(fontFamily: string) => setConfig((c) => ({ ...c, fontFamily }))}
+          onChangeFont={(fontFamily: string) => {
+            const matched = fonts.find((f) => f.family === fontFamily);
+            setConfig((c) => ({ ...c, fontFamily, fontWeight: matched?.weight ?? 700 }));
+          }}
+          onChangeTextAlign={(textAlign: TextAlign) => setConfig((c) => ({ ...c, textAlign }))}
           onChangeAspectRatio={(aspectRatio: AspectRatioId) => setConfig((c) => ({ ...c, aspectRatio }))}
           onChangeDensity={(density: number) => setConfig((c) => ({ ...c, density }))}
           onChangeScale={(motifScale: number) => setConfig((c) => ({ ...c, motifScale }))}

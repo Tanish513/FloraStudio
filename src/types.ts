@@ -51,8 +51,11 @@ export interface FontOption {
   id: string;
   name: string;
   family: string;
+  weight: number;
   category: 'serif' | 'sans' | 'mono' | 'custom';
 }
+
+export type TextAlign = 'left' | 'center' | 'right';
 
 export interface RenderConfig {
   text: string;
@@ -60,6 +63,8 @@ export interface RenderConfig {
   motion: MotionPresetId;
   palette: Palette;
   fontFamily: string;
+  fontWeight: number;
+  textAlign: TextAlign;
   seed: number;
   density: number; // 0.5 to 1.8
   motifScale: number; // 0.6 to 1.6
