@@ -30,6 +30,7 @@ interface StudioSidebarProps {
   onChangeAspectRatio: (ar: AspectRatioId) => void;
   onChangeDensity: (d: number) => void;
   onChangeScale: (s: number) => void;
+  onChangeGrowthBias: (b: number) => void;
   onUploadMotifs: (files: FileList) => void;
   onRemoveMotif: (id: string) => void;
   onUploadBackground: (file: File) => void;
@@ -65,6 +66,7 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
   onChangeAspectRatio,
   onChangeDensity,
   onChangeScale,
+  onChangeGrowthBias,
   onUploadMotifs,
   onRemoveMotif,
   onUploadBackground,
@@ -427,6 +429,20 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
               step={0.1}
               value={config.motifScale}
               onChange={(e) => onChangeScale(parseFloat(e.target.value))}
+            />
+          </label>
+          <label
+            style={{ gridColumn: '1 / -1', display: 'flex', flexDirection: 'column', gap: '4px', color: '#9ca3af' }}
+            title="Biases stems toward upward-facing edges and stroke corners"
+          >
+            Upward & Corner Bias ({Math.round(config.growthBias * 100)}%)
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.05}
+              value={config.growthBias}
+              onChange={(e) => onChangeGrowthBias(parseFloat(e.target.value))}
             />
           </label>
         </div>

@@ -51,6 +51,7 @@ export function App() {
     seed: 1337,
     density: 1.0,
     motifScale: 1.0,
+    growthBias: 0.6,
     aspectRatio: '16:9',
     customMotifs: [],
     customBg: null,
@@ -253,6 +254,7 @@ export function App() {
           onChangeAspectRatio={(aspectRatio: AspectRatioId) => setConfig((c) => ({ ...c, aspectRatio }))}
           onChangeDensity={(density: number) => setConfig((c) => ({ ...c, density }))}
           onChangeScale={(motifScale: number) => setConfig((c) => ({ ...c, motifScale }))}
+          onChangeGrowthBias={(growthBias: number) => setConfig((c) => ({ ...c, growthBias }))}
           onUploadMotifs={handleUploadMotifs}
           onRemoveMotif={(id) =>
             setConfig((c) => ({ ...c, customMotifs: c.customMotifs.filter((m) => m.id !== id) }))

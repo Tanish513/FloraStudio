@@ -68,6 +68,7 @@ export interface RenderConfig {
   seed: number;
   density: number; // 0.5 to 1.8
   motifScale: number; // 0.6 to 1.6
+  growthBias: number; // 0 to 1 (upward + corner preference)
   aspectRatio: AspectRatioId;
   customMotifs: CustomAsset[];
   customBg: CustomAsset | null;

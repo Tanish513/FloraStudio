@@ -54,7 +54,7 @@ export function renderScene(
   opts: RenderOptions
 ) {
   const { width, height, phase, isInteractiveTypeMode, charAges, showCursor, cursorBlinkOn, fontReadyKey } = opts;
-  const { palette, fontFamily, fontWeight, textAlign, seed, density, motifScale, style, customBg, customBgOpacity, customMotifs } = config;
+  const { palette, fontFamily, fontWeight, textAlign, seed, density, motifScale, growthBias, style, customBg, customBgOpacity, customMotifs } = config;
 
   // 1. Background
   ctx.fillStyle = palette.bg;
@@ -74,7 +74,8 @@ export function renderScene(
     height,
     seed,
     density,
-    fontReadyKey
+    fontReadyKey,
+    growthBias
   );
 
   // 3. Motion

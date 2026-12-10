@@ -36,10 +36,11 @@ export function computeTextLayoutAndAnchors(
   canvasHeight: number,
   seed: number,
   density: number,
-  fontReadyKey = 'ready'
+  fontReadyKey = 'ready',
+  growthBias = 0.6
 ): TextLayoutResult {
   const cleanText = text.length > 0 ? text : ' ';
-  const cacheKey = `${cleanText}|${fontFamily}|${fontWeight}|${textAlign}|${canvasWidth}x${canvasHeight}|${seed}|${density.toFixed(2)}|${fontReadyKey}`;
+  const cacheKey = `${cleanText}|${fontFamily}|${fontWeight}|${textAlign}|${canvasWidth}x${canvasHeight}|${seed}|${density.toFixed(2)}|${growthBias.toFixed(2)}|${fontReadyKey}`;
   const cached = anchorCache.get(cacheKey);
   if (cached) return cached;
 
@@ -181,37 +182,131 @@ export function computeTextLayoutAndAnchors(
     ctx.restore();
 
     const imgData = ctx.getImageData(0, 0, sw, sh).data;
-    const edgeCandidates: { x: number; y: number; nx: number; ny: number }[] = [];
+    // Extract alpha and apply a separable 3px box blur (~1.5px radius) for smooth Sobel normals
+    const alphaRaw = new Float32Array(sw * sh);
+    for (let i = 0; i < sw * sh; i++) {
+      alphaRaw[i] = imgData[i * 4 + 3];
+    }
 
-    for (let y = 1; y < sh - 1; y += 2) {
-      for (let x = 1; x < sw - 1; x += 2) {
-        const alpha = imgData[(y * sw + x) * 4 + 3];
-        if (alpha > 128) {
-          const left = imgData[(y * sw + (x - 1)) * 4 + 3];
-          const right = imgData[(y * sw + (x + 1)) * 4 + 3];
-          const up = imgData[((y - 1) * sw + x) * 4 + 3];
-          const down = imgData[((y + 1) * sw + x) * 4 + 3];
+    const alphaH = new Float32Array(sw * sh);
+    const alphaBlur = new Float32Array(sw * sh);
+    for (let y = 0; y < sh; y++) {
+      const row = y * sw;
+      for (let x = 0; x < sw; x++) {
+        const xm = Math.max(0, x - 1);
+        const xp = Math.min(sw - 1, x + 1);
+        alphaH[row + x] = (alphaRaw[row + xm] + alphaRaw[row + x] + alphaRaw[row + xp]) / 3;
+      }
+    }
+    for (let y = 0; y < sh; y++) {
+      const ym = Math.max(0, y - 1) * sw;
+      const y0 = y * sw;
+      const yp = Math.min(sh - 1, y + 1) * sw;
+      for (let x = 0; x < sw; x++) {
+        alphaBlur[y0 + x] = (alphaH[ym + x] + alphaH[y0 + x] + alphaH[yp + x]) / 3;
+      }
+    }
 
-          if (left < 128 || right < 128 || up < 128 || down < 128) {
-            let nx = (left < 128 ? -1 : 0) + (right < 128 ? 1 : 0);
-            let ny = (up < 128 ? -1 : 0) + (down < 128 ? 1 : 0);
-            const len = Math.hypot(nx, ny) || 1;
-            nx /= len;
-            ny /= len;
+    interface EdgeCand {
+      x: number;
+      y: number;
+      nx: number;
+      ny: number;
+      score: number;
+    }
+    const edgeCandidates: EdgeCand[] = [];
 
-            const worldX = chLayout.x - pad + x / scaleFactor;
-            const worldY = chLayout.y - chLayout.fontSize * 0.92 - pad + y / scaleFactor;
-            edgeCandidates.push({ x: worldX, y: worldY, nx, ny });
-          }
-        }
+    for (let y = 2; y < sh - 2; y++) {
+      for (let x = 2; x < sw - 2; x++) {
+        const a0 = alphaRaw[y * sw + x];
+        if (a0 <= 110) continue;
+        // Check if on glyph boundary
+        const isEdge =
+          alphaRaw[y * sw + (x - 1)] < 128 ||
+          alphaRaw[y * sw + (x + 1)] < 128 ||
+          alphaRaw[(y - 1) * sw + x] < 128 ||
+          alphaRaw[(y + 1) * sw + x] < 128;
+        if (!isEdge) continue;
+
+        // Sobel gradient on blurred alpha
+        const tl = alphaBlur[(y - 1) * sw + (x - 1)];
+        const tc = alphaBlur[(y - 1) * sw + x];
+        const tr = alphaBlur[(y - 1) * sw + (x + 1)];
+        const ml = alphaBlur[y * sw + (x - 1)];
+        const mr = alphaBlur[y * sw + (x + 1)];
+        const bl = alphaBlur[(y + 1) * sw + (x - 1)];
+        const bc = alphaBlur[(y + 1) * sw + x];
+        const br = alphaBlur[(y + 1) * sw + (x + 1)];
+
+        const gx = (tr + 2 * mr + br) - (tl + 2 * ml + bl);
+        const gy = (bl + 2 * bc + br) - (tl + 2 * tc + tr);
+        const mag = Math.hypot(gx, gy);
+        // Never allow a zero vector
+        if (mag < 1e-2) continue;
+
+        // Outward normal is normalized NEGATIVE gradient of alpha
+        const nx = -gx / mag;
+        const ny = -gy / mag;
+
+        // Local curvature proxy: gradient magnitude difference vs 2px neighbors
+        const gx2 = alphaBlur[y * sw + (x + 2)] - alphaBlur[y * sw + (x - 2)];
+        const gy2 = alphaBlur[(y + 2) * sw + x] - alphaBlur[(y - 2) * sw + x];
+        const mag2 = Math.hypot(gx2, gy2) + 1e-3;
+        const dot = (nx * (-gx2 / mag2) + ny * (-gy2 / mag2));
+        const curvature = Math.max(0, 1 - dot); // higher at terminals/corners
+
+        // Upward bias (ny < 0 -> up) + curvature weight scaled by growthBias
+        const upwardFactor = ny < 0 ? 1 + growthBias : 1 - growthBias * 0.45;
+        const cornerFactor = 1 + curvature * growthBias * 1.4;
+        const score = upwardFactor * cornerFactor * (0.7 + 0.6 * prng());
+
+        const worldX = chLayout.x - pad + x / scaleFactor;
+        const worldY = chLayout.y - chLayout.fontSize * 0.92 - pad + y / scaleFactor;
+        edgeCandidates.push({ x: worldX, y: worldY, nx, ny, score });
       }
     }
 
     if (edgeCandidates.length > 0) {
       const skipChance = charCount > 35 && targetPerChar === 1 ? 0.35 : 0;
       if (prng() < skipChance) continue;
-      for (let k = 0; k < targetPerChar; k++) {
-        const pick = edgeCandidates[Math.floor(prng() * edgeCandidates.length)];
+
+      // Farthest-point / Poisson-disc style sampling weighted by preference score
+      const minSpacing = Math.max(6, chLayout.fontSize * 0.14);
+      const minSpacingSq = minSpacing * minSpacing;
+      const chosen: EdgeCand[] = [];
+
+      // Pick highest-scoring first candidate
+      let bestIdx = 0;
+      for (let c = 1; c < edgeCandidates.length; c++) {
+        if (edgeCandidates[c].score > edgeCandidates[bestIdx].score) bestIdx = c;
+      }
+      chosen.push(edgeCandidates[bestIdx]);
+
+      while (chosen.length < targetPerChar && chosen.length < edgeCandidates.length) {
+        let nextIdx = -1;
+        let nextWeightedDist = -1;
+        for (let c = 0; c < edgeCandidates.length; c++) {
+          const cand = edgeCandidates[c];
+          let minDistSq = Infinity;
+          for (let j = 0; j < chosen.length; j++) {
+            const dx = cand.x - chosen[j].x;
+            const dy = cand.y - chosen[j].y;
+            const d2 = dx * dx + dy * dy;
+            if (d2 < minDistSq) minDistSq = d2;
+          }
+          // Prefer candidates at least minSpacing away, modulated by preference score
+          const spacingBoost = minDistSq >= minSpacingSq ? 1.0 : (minDistSq / minSpacingSq) * 0.25;
+          const val = Math.sqrt(minDistSq) * cand.score * spacingBoost;
+          if (val > nextWeightedDist) {
+            nextWeightedDist = val;
+            nextIdx = c;
+          }
+        }
+        if (nextIdx === -1) break;
+        chosen.push(edgeCandidates[nextIdx]);
+      }
+
+      for (const pick of chosen) {
         anchors.push({
           x: pick.x,
           y: pick.y,
