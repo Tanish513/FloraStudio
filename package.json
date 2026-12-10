@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "perf": "node scripts/perf.mjs",
-    "test:res": "node scripts/verify-res.mjs"
+    "test:res": "node scripts/verify-res.mjs",
+    "test:e2e": "node scripts/verify-e2e.mjs"
   },
   "dependencies": {
     "jszip": "^3.10.1",

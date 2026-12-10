@@ -61,7 +61,7 @@ async function buildEmbeddedFontCss(
         if (fontResp.ok) {
           const blob = await fontResp.blob();
           const dataUrl = await blobToBase64DataUrl(blob);
-          cssText = cssText.replace(fontUrl, dataUrl);
+          cssText = cssText.split(fontUrl).join(dataUrl);
           embeddedCount++;
         }
       } catch {

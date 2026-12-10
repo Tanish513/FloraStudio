@@ -39,8 +39,11 @@ function drawSakuraBlossom(
     ctx.restore();
   }
 
-  // Delicate center stamens
-  if (bloom > 0.4) {
+  // Delicate center stamens (fade in smoothly instead of popping at 0.4)
+  if (bloom > 0.35) {
+    const stamenAlpha = smoothstep(0.35, 0.65, bloom);
+    ctx.save();
+    ctx.globalAlpha *= stamenAlpha;
     ctx.strokeStyle = bg;
     ctx.lineWidth = Math.max(0.5 * (r / 12), r * 0.06);
     for (let s = 0; s < 5; s++) {
@@ -54,6 +57,7 @@ function drawSakuraBlossom(
     ctx.beginPath();
     ctx.arc(0, 0, r * 0.11, 0, Math.PI * 2);
     ctx.fill();
+    ctx.restore();
   }
 
   ctx.restore();

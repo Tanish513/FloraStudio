@@ -83,12 +83,13 @@ export function evaluateMotion(
           break;
         }
         case 'typed': {
-          const revealEnd = 0.7;
+          const revealEnd = 0.65;
           if (phase < revealEnd) {
-            const local = (phase / revealEnd - normIndex * 0.85) / 0.18;
+            const local = (phase / revealEnd - normIndex * 0.55) / 0.45;
             base = clamp(smoothstep(0, 1, local), 0, 1);
           } else {
-            base = 1 - smoothstep(0.78, 0.96, phase);
+            const fadeStart = 0.65 + normIndex * 0.12;
+            base = 1 - smoothstep(fadeStart, fadeStart + 0.22, phase);
           }
           break;
         }

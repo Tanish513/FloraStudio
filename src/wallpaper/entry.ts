@@ -15,6 +15,12 @@ export interface SerializedWallpaperConfig extends Omit<RenderConfig, 'customMot
 declare global {
   interface Window {
     __FLORA_CONFIG__?: SerializedWallpaperConfig;
+    __FLORA_WALLPAPER_API__?: {
+      ready: boolean;
+      pause: () => void;
+      resume: () => void;
+      renderPhase: (p: number) => void;
+    };
     livelyPropertyListener?: (name: string, val: unknown) => void;
     wallpaperPropertyListener?: {
       applyUserProperties?: (props: Record<string, { value?: unknown }>) => void;
@@ -124,6 +130,7 @@ async function boot() {
 
   let phase = 0;
   let rafId = 0;
+  let frozen = false;
   let lastTime = performance.now();
   let lastRender = 0;
   let lastFrameMs = 4;
@@ -134,7 +141,7 @@ async function boot() {
 
   const drawFrame = (now: number) => {
     rafId = 0;
-    if (document.hidden) return;
+    if (document.hidden || frozen) return;
 
     if (
       config.idlePauseMinutes > 0 &&
@@ -217,19 +224,39 @@ async function boot() {
     }
   });
 
-  // Render phase-0 frame cleanly on boot (bypassing intro on instant phase-0 parity check when introEnabled=false)
-  const dpr0 = Math.min(window.devicePixelRatio || 1, 2);
-  canvas.width = Math.max(1, Math.round(window.innerWidth * dpr0));
-  canvas.height = Math.max(1, Math.round(window.innerHeight * dpr0));
-  ctx.setTransform(dpr0, 0, 0, dpr0, 0, 0);
-  renderScene(ctx, config, {
-    width: window.innerWidth,
-    height: window.innerHeight,
-    phase: 0,
-    fontReadyKey: fontKey,
-    introProgress: config.introEnabled ? 0 : 1,
-  });
+  // Render phase-0 frame cleanly on boot
+  const renderPhaseImmediate = (p: number) => {
+    const dpr0 = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.max(1, Math.round(window.innerWidth * dpr0));
+    canvas.height = Math.max(1, Math.round(window.innerHeight * dpr0));
+    ctx.setTransform(dpr0, 0, 0, dpr0, 0, 0);
+    renderScene(ctx, config, {
+      width: window.innerWidth,
+      height: window.innerHeight,
+      phase: p,
+      fontReadyKey: fontKey,
+      introProgress: config.introEnabled ? 0 : 1,
+    });
+  };
 
+  window.__FLORA_WALLPAPER_API__ = {
+    ready: true,
+    pause: () => {
+      frozen = true;
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    },
+    resume: () => {
+      frozen = false;
+      lastTime = performance.now();
+      if (!rafId && !document.hidden) rafId = requestAnimationFrame(drawFrame);
+    },
+    renderPhase: (p: number) => renderPhaseImmediate(p),
+  };
+
+  renderPhaseImmediate(0);
   rafId = requestAnimationFrame(drawFrame);
 }
 
