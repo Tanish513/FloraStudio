@@ -10,7 +10,9 @@ export type MotionPresetId =
   | 'visitor'
   | 'calm';
 
-export type AspectRatioId = '16:9' | '21:9' | '9:16' | '1:1';
+export type AspectRatioId = '16:9' | '21:9' | '9:16' | '9:19.5' | '9:20' | '1:1';
+
+export type ExportQuality = 'standard' | 'high' | 'max';
 
 export type AppMode = 'type' | 'studio';
 

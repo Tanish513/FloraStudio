@@ -7,11 +7,13 @@ import { exportPngSnapshot } from './engine/gardenEngine';
 import { ensureFontLoaded, getFontKey } from './engine/fontLoader';
 import { clearAnchorCache } from './engine/glyphAnchors';
 import { exportLoopVideo, exportPngFramesZip } from './export/videoExporter';
+import { exportApngLoop } from './export/apngExporter';
 import { exportLiveWallpaperBundle } from './export/wallpaperBundleExporter';
 import {
   AppMode,
   AspectRatioId,
   CustomAsset,
+  ExportQuality,
   FontOption,
   MotionPresetId,
   Palette,
@@ -84,6 +86,10 @@ export function App() {
   }));
 
   const [exportStatus, setExportStatus] = useState({ active: false, pct: 0, label: '' });
+  const [exportNote, setExportNote] = useState('');
+  const [exportQuality, setExportQuality] = useState<ExportQuality>('high');
+  const [exportLoops, setExportLoops] = useState<1 | 2 | 3>(1);
+  const [exportFps, setExportFps] = useState<30 | 60>(30);
   const [isPaused, setIsPaused] = useState(false);
   const [fontsReady, setFontsReady] = useState<Record<string, boolean>>({});
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -218,23 +224,37 @@ export function App() {
     }
   };
 
-  const handleExportMp4 = (is4k: boolean) => {
+  const handleExportMp4 = (customW?: number, customH?: number, is4k = false) => {
     const ar = ASPECT_RATIOS.find((a) => a.id === config.aspectRatio) ?? ASPECT_RATIOS[0];
     const preset = MOTION_PRESETS.find((m) => m.id === config.motion) ?? MOTION_PRESETS[0];
-    const w = is4k ? ar.hdWidth : ar.width;
-    const h = is4k ? ar.hdHeight : ar.height;
+    const effDur = preset.durationSec / Math.max(0.25, config.speed);
+    const w = customW ?? (is4k ? ar.hdWidth : ar.width);
+    const h = customH ?? (is4k ? ar.hdHeight : ar.height);
     runExport(async () => {
-      await exportLoopVideo(config, w, h, 30, preset.durationSec, (pct, label) => {
+      const res = await exportLoopVideo(config, w, h, exportFps, effDur, exportLoops, exportQuality, (pct, label) => {
         setExportStatus({ active: true, pct, label });
       });
+      setExportNote(res.note);
     });
   };
 
   const handleExportPngZip = () => {
     const ar = ASPECT_RATIOS.find((a) => a.id === config.aspectRatio) ?? ASPECT_RATIOS[0];
     const preset = MOTION_PRESETS.find((m) => m.id === config.motion) ?? MOTION_PRESETS[0];
+    const effDur = preset.durationSec / Math.max(0.25, config.speed);
     runExport(async () => {
-      await exportPngFramesZip(config, ar.width, ar.height, 30, preset.durationSec, (pct, label) => {
+      await exportPngFramesZip(config, ar.width, ar.height, exportFps, effDur, (pct, label) => {
+        setExportStatus({ active: true, pct, label });
+      });
+    });
+  };
+
+  const handleExportApng = () => {
+    const ar = ASPECT_RATIOS.find((a) => a.id === config.aspectRatio) ?? ASPECT_RATIOS[0];
+    const preset = MOTION_PRESETS.find((m) => m.id === config.motion) ?? MOTION_PRESETS[0];
+    const effDur = preset.durationSec / Math.max(0.25, config.speed);
+    runExport(async () => {
+      await exportApngLoop(config, Math.min(1080, ar.width), Math.min(1080, ar.height), exportFps, effDur, (pct, label) => {
         setExportStatus({ active: true, pct, label });
       });
     });
@@ -273,6 +293,13 @@ export function App() {
           config={config}
           fonts={fonts}
           exportStatus={exportStatus}
+          exportNote={exportNote}
+          exportQuality={exportQuality}
+          exportLoops={exportLoops}
+          exportFps={exportFps}
+          onChangeExportQuality={setExportQuality}
+          onChangeExportLoops={setExportLoops}
+          onChangeExportFps={setExportFps}
           onChangeText={(text) => setConfig((c) => ({ ...c, text }))}
           onRegrow={() => setConfig((c) => ({ ...c, seed: Math.floor(Math.random() * 999999) }))}
           onChangeStyle={(style: ThemeStyleId) => setConfig((c) => ({ ...c, style }))}
@@ -313,7 +340,9 @@ export function App() {
           onClearBackground={() => setConfig((c) => ({ ...c, customBg: null }))}
           onChangeBgOpacity={(customBgOpacity) => setConfig((c) => ({ ...c, customBgOpacity }))}
           onUploadFont={handleUploadFont}
-          onExportMp4={handleExportMp4}
+          onExportMp4={(is4k) => handleExportMp4(undefined, undefined, is4k)}
+          onExportPreset={(w, h) => handleExportMp4(w, h, false)}
+          onExportApng={handleExportApng}
           onExportHtmlBundle={handleExportHtmlBundle}
           onExportPngZip={handleExportPngZip}
           onExportPng={() => canvasRef.current && exportPngSnapshot(canvasRef.current)}
