@@ -14,7 +14,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { ASPECT_RATIOS, BUILT_IN_FONTS, MOTION_PRESETS, PALETTES } from '../constants/presets';
-import { AspectRatioId, ExportQuality, FontOption, MotionPresetId, Palette, RenderConfig, TextAlign, ThemeStyleId } from '../types';
+import { AspectRatioId, ExportQuality, FontOption, MotionPresetId, Palette, QualityMode, RenderConfig, TextAlign, ThemeStyleId } from '../types';
 
 interface StudioSidebarProps {
   config: RenderConfig;
@@ -44,6 +44,8 @@ interface StudioSidebarProps {
   onChangeDepth: (d: boolean) => void;
   onChangeGrain: (g: number) => void;
   onChangeVignette: (v: number) => void;
+  onChangeQualityMode: (q: QualityMode) => void;
+  onChangeIdlePause: (mins: number) => void;
   onChangeBgGradient: (grad: RenderConfig['bgGradient']) => void;
   onChangePalette: (palette: Palette) => void;
   onChangeFont: (family: string) => void;
@@ -103,6 +105,8 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
   onChangeDepth,
   onChangeGrain,
   onChangeVignette,
+  onChangeQualityMode,
+  onChangeIdlePause,
   onChangeBgGradient,
   onChangePalette,
   onChangeFont,
@@ -653,6 +657,35 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
               value={config.vignette}
               onChange={(e) => onChangeVignette(parseFloat(e.target.value))}
             />
+          </label>
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginTop: '4px' }}>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', color: '#b4bac5' }}>
+            Quality
+            <select
+              aria-label="Render quality mode"
+              value={config.qualityMode}
+              onChange={(e) => onChangeQualityMode(e.target.value as QualityMode)}
+              style={{ background: '#0f1014', color: '#fff', border: '1px solid rgba(255,255,255,0.14)', borderRadius: '6px', padding: '5px', fontSize: '11px' }}
+            >
+              <option value="auto">Auto</option>
+              <option value="high">High</option>
+              <option value="battery">Battery</option>
+            </select>
+          </label>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', color: '#b4bac5' }}>
+            Calm Idle Pause
+            <select
+              aria-label="Idle pause in calm mode"
+              value={config.idlePauseMinutes}
+              onChange={(e) => onChangeIdlePause(Number(e.target.value))}
+              style={{ background: '#0f1014', color: '#fff', border: '1px solid rgba(255,255,255,0.14)', borderRadius: '6px', padding: '5px', fontSize: '11px' }}
+            >
+              <option value={0}>Off</option>
+              <option value={2}>2 min</option>
+              <option value={5}>5 min</option>
+              <option value={10}>10 min</option>
+            </select>
           </label>
         </div>
       </div>

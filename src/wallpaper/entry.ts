@@ -1,6 +1,7 @@
 import { MOTION_PRESETS } from '../constants/presets';
 import { ensureFontLoaded, getFontKey } from '../engine/fontLoader';
 import { renderScene } from '../engine/gardenEngine';
+import { QualityGovernor } from '../engine/governor';
 import { clearAnchorCache } from '../engine/glyphAnchors';
 import { CustomAsset, RenderConfig } from '../types';
 
@@ -52,11 +53,13 @@ async function boot() {
   const fontKey = getFontKey(config.fontFamily, config.fontWeight);
 
   const pointer = { x: 0.5, y: 0.5, active: false };
+  let lastPointerMove = performance.now();
   if (config.interactive) {
     const onMove = (clientX: number, clientY: number) => {
       pointer.x = clientX / Math.max(1, window.innerWidth);
       pointer.y = clientY / Math.max(1, window.innerHeight);
       pointer.active = true;
+      lastPointerMove = performance.now();
     };
     window.addEventListener('pointermove', (e) => onMove(e.clientX, e.clientY));
     window.addEventListener('mousemove', (e) => onMove(e.clientX, e.clientY));
@@ -93,12 +96,27 @@ async function boot() {
   let rafId = 0;
   let lastTime = performance.now();
   let lastRender = 0;
+  let lastFrameMs = 4;
+  const governor = new QualityGovernor();
 
   const drawFrame = (now: number) => {
     rafId = 0;
     if (document.hidden) return;
 
-    const maxFps = config.maxFps || 30;
+    if (
+      config.idlePauseMinutes > 0 &&
+      config.motion === 'calm' &&
+      now - lastPointerMove > config.idlePauseMinutes * 60_000
+    ) {
+      rafId = requestAnimationFrame(drawFrame);
+      return;
+    }
+
+    const dt = Math.min(0.1, (now - lastTime) / 1000);
+    lastTime = now;
+
+    const gov = governor.step(config.qualityMode || 'auto', lastFrameMs, dt, config.maxFps || 30);
+    const maxFps = Math.min(config.maxFps || 30, gov.maxFpsCap);
     const minInterval = 1000 / maxFps;
     if (now - lastRender < minInterval - 1) {
       rafId = requestAnimationFrame(drawFrame);
@@ -106,14 +124,11 @@ async function boot() {
     }
     lastRender = now;
 
-    const dt = Math.min(0.1, (now - lastTime) / 1000);
-    lastTime = now;
-
     const preset = MOTION_PRESETS.find((m) => m.id === config.motion) ?? MOTION_PRESETS[0];
     const effectiveDuration = Math.max(0.5, preset.durationSec / Math.max(0.25, config.speed || 1));
     phase = (phase + dt / effectiveDuration) % 1;
 
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, gov.dprCap);
     const w = window.innerWidth;
     const h = window.innerHeight;
     const targetW = Math.max(1, Math.round(w * dpr));
@@ -123,6 +138,7 @@ async function boot() {
       canvas.height = targetH;
     }
 
+    const t0 = performance.now();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     renderScene(ctx, config, {
       width: w,
@@ -130,7 +146,12 @@ async function boot() {
       phase,
       fontReadyKey: fontKey,
       pointer,
+      dofScale: gov.dofScale,
+      ambientScale: gov.ambientScale,
+      ambientCap: gov.ambientCap,
+      grainScale: gov.grainScale,
     });
+    lastFrameMs = performance.now() - t0;
 
     rafId = requestAnimationFrame(drawFrame);
   };

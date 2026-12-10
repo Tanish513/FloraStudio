@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ASPECT_RATIOS, MOTION_PRESETS } from '../constants/presets';
 import { renderScene } from '../engine/gardenEngine';
+import { QualityGovernor } from '../engine/governor';
 import { AppMode, RenderConfig } from '../types';
 
 interface CanvasStageProps {
@@ -58,9 +59,18 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     let rafId = 0;
     let lastTime = performance.now();
     let lastRender = 0;
+    let lastFrameRenderMs = 4;
+    let lastPointerActivity = performance.now();
     let frameSum = 0;
     let frameCount = 0;
     let lastAnchorCount = 0;
+    const governor = new QualityGovernor();
+
+    const onActivity = () => {
+      lastPointerActivity = performance.now();
+    };
+    window.addEventListener('pointermove', onActivity, { passive: true });
+    window.addEventListener('keydown', onActivity, { passive: true });
 
     const startLoop = () => {
       if (rafId || document.hidden) return;
@@ -92,15 +102,27 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       const curMode = modeRef.current;
       const paused = pausedRef.current;
 
-      const minInterval = 1000 / Math.max(15, cfg.maxFps || 60);
+      // Optional idle pause when pointer is idle AND preset is 'calm'
+      if (
+        cfg.idlePauseMinutes > 0 &&
+        cfg.motion === 'calm' &&
+        now - lastPointerActivity > cfg.idlePauseMinutes * 60_000
+      ) {
+        rafId = requestAnimationFrame(loop);
+        return;
+      }
+
+      const dt = Math.min(0.1, (now - lastTime) / 1000);
+      lastTime = now;
+
+      const gov = governor.step(cfg.qualityMode || 'auto', lastFrameRenderMs, dt, cfg.maxFps || 60);
+      const effectiveFps = Math.min(cfg.maxFps || 60, gov.maxFpsCap);
+      const minInterval = 1000 / Math.max(15, effectiveFps);
       if (now - lastRender < minInterval - 1) {
         rafId = requestAnimationFrame(loop);
         return;
       }
       lastRender = now;
-
-      const dt = Math.min(0.1, (now - lastTime) / 1000);
-      lastTime = now;
 
       const preset = MOTION_PRESETS.find((m) => m.id === cfg.motion) ?? MOTION_PRESETS[0];
       const effectiveDuration = Math.max(0.5, preset.durationSec / Math.max(0.25, cfg.speed));
@@ -120,7 +142,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       const canvas = canvasRef.current;
       const container = containerRef.current;
       if (canvas && container) {
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const dpr = Math.min(window.devicePixelRatio || 1, gov.dprCap);
         let logicalW = container.clientWidth;
         let logicalH = container.clientHeight;
 
@@ -165,9 +187,14 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
             showCursor: curMode === 'type',
             cursorBlinkOn: blinkOn,
             fontReadyKey: fontKeyRef.current,
+            dofScale: gov.dofScale,
+            ambientScale: gov.ambientScale,
+            ambientCap: gov.ambientCap,
+            grainScale: gov.grainScale,
           });
 
-          frameSum += performance.now() - t0;
+          lastFrameRenderMs = performance.now() - t0;
+          frameSum += lastFrameRenderMs;
           frameCount++;
           if (frameCount >= 20) {
             setPerfStats({ ms: +(frameSum / frameCount).toFixed(2), anchors: lastAnchorCount });
@@ -184,6 +211,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     startLoop();
     return () => {
       document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('pointermove', onActivity);
+      window.removeEventListener('keydown', onActivity);
       stopLoop();
     };
   }, [charAgesRef, canvasRef]);

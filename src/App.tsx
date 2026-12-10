@@ -3,7 +3,7 @@ import { Download, Pause, Play, RefreshCw, Sparkles, Upload } from 'lucide-react
 import { ASPECT_RATIOS, BUILT_IN_FONTS, MOTION_PRESETS, PALETTES } from './constants/presets';
 import { CanvasStage } from './components/CanvasStage';
 import { StudioSidebar } from './components/StudioSidebar';
-import { exportPngSnapshot } from './engine/gardenEngine';
+import { renderScene, exportPngSnapshot } from './engine/gardenEngine';
 import { ensureFontLoaded, getFontKey } from './engine/fontLoader';
 import { clearAnchorCache } from './engine/glyphAnchors';
 import { exportLoopVideo, exportPngFramesZip } from './export/videoExporter';
@@ -17,6 +17,7 @@ import {
   FontOption,
   MotionPresetId,
   Palette,
+  QualityMode,
   RenderConfig,
   TextAlign,
   ThemeStyleId,
@@ -76,6 +77,8 @@ export function App() {
     grain: 0.2,
     vignette: 0.25,
     maxFps: 60,
+    qualityMode: 'auto',
+    idlePauseMinutes: 0,
     interactive: true,
     bgGradient: { enabled: false, color2: '#1a1a2e', angle: 135 },
     palette: loadSavedCustomPalette() ?? PALETTES[0],
@@ -105,6 +108,15 @@ export function App() {
   const activeFontKey = getFontKey(config.fontFamily, config.fontWeight);
   const isCurrentFontReady = Boolean(fontsReady[activeFontKey]);
 
+  // Expose deterministic test/benchmark helper for Playwright acceptance checks
+  useEffect(() => {
+    (window as unknown as Record<string, unknown>).__FLORA_TEST_API__ = {
+      renderScene,
+      getConfig: () => config,
+      setConfig: (patch: Partial<RenderConfig>) => setConfig((c) => ({ ...c, ...patch })),
+    };
+  }, [config]);
+
   useEffect(() => {
     let cancelled = false;
     const key = getFontKey(config.fontFamily, config.fontWeight);
@@ -120,6 +132,15 @@ export function App() {
   }, [config.fontFamily, config.fontWeight, fontsReady]);
 
   // Initialize ages for initial word
+  // Expose deterministic test/benchmark helper for Playwright acceptance checks
+  useEffect(() => {
+    (window as unknown as Record<string, unknown>).__FLORA_TEST_API__ = {
+      renderScene,
+      getConfig: () => config,
+      setConfig: (patch: Partial<RenderConfig>) => setConfig((c) => ({ ...c, ...patch })),
+    };
+  }, [config]);
+
   useEffect(() => {
     for (let i = 0; i < config.text.length; i++) {
       if (!charAgesRef.current.has(i)) charAgesRef.current.set(i, 1.2);
@@ -127,6 +148,15 @@ export function App() {
   }, []);
 
   // Direct keyboard typing in Type mode
+  // Expose deterministic test/benchmark helper for Playwright acceptance checks
+  useEffect(() => {
+    (window as unknown as Record<string, unknown>).__FLORA_TEST_API__ = {
+      renderScene,
+      getConfig: () => config,
+      setConfig: (patch: Partial<RenderConfig>) => setConfig((c) => ({ ...c, ...patch })),
+    };
+  }, [config]);
+
   useEffect(() => {
     if (mode !== 'type') return;
 
@@ -380,6 +410,8 @@ export function App() {
           onChangeDepth={(depth: boolean) => setConfig((c) => ({ ...c, depth }))}
           onChangeGrain={(grain: number) => setConfig((c) => ({ ...c, grain }))}
           onChangeVignette={(vignette: number) => setConfig((c) => ({ ...c, vignette }))}
+          onChangeQualityMode={(qualityMode: QualityMode) => setConfig((c) => ({ ...c, qualityMode }))}
+          onChangeIdlePause={(idlePauseMinutes: number) => setConfig((c) => ({ ...c, idlePauseMinutes }))}
           onChangeBgGradient={(bgGradient) => setConfig((c) => ({ ...c, bgGradient }))}
           onChangePalette={(palette: Palette) => {
             if (palette.id === 'custom-colors') {

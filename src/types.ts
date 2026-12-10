@@ -14,6 +14,8 @@ export type AspectRatioId = '16:9' | '21:9' | '9:16' | '9:19.5' | '9:20' | '1:1'
 
 export type ExportQuality = 'standard' | 'high' | 'max';
 
+export type QualityMode = 'auto' | 'high' | 'battery';
+
 export type AppMode = 'type' | 'studio';
 
 export interface Palette {
@@ -74,6 +76,8 @@ export interface RenderConfig {
   grain: number; // 0 to 1.0
   vignette: number; // 0 to 1.0
   maxFps: 30 | 60;
+  qualityMode: QualityMode;
+  idlePauseMinutes: number; // 0 = off, >0 = pause when idle in calm mode
   interactive: boolean;
   bgGradient: {
     enabled: boolean;

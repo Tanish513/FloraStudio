@@ -1,0 +1,54 @@
+{
+  "gpu": {
+    "natural": {
+      "median": 2.4,
+      "p95": 2.9
+    },
+    "sakura": {
+      "median": 1.3,
+      "p95": 1.6
+    },
+    "modern": {
+      "median": 0.3,
+      "p95": 0.6
+    },
+    "neon": {
+      "median": 0.6,
+      "p95": 0.9
+    },
+    "celestial": {
+      "median": 0.6,
+      "p95": 1.1
+    },
+    "custom": {
+      "median": 0.2,
+      "p95": 0.4
+    }
+  },
+  "cpu": {
+    "natural": {
+      "median": 5.9,
+      "p95": 603.7
+    },
+    "sakura": {
+      "median": 4.6,
+      "p95": 603.3
+    },
+    "modern": {
+      "median": 3.2,
+      "p95": 503
+    },
+    "neon": {
+      "median": 5.1,
+      "p95": 588.4
+    },
+    "celestial": {
+      "median": 3.5,
+      "p95": 499.4
+    },
+    "custom": {
+      "median": 3.7,
+      "p95": 507.4
+    }
+  }
+}

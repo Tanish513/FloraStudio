@@ -20,22 +20,52 @@ export interface RenderOptions {
   cursorBlinkOn?: boolean;
   fontReadyKey?: string;
   pointer?: { x: number; y: number; active: boolean };
+  /** Governor overrides (ignored when undefined, e.g. exports always run at max) */
+  dofScale?: number;
+  ambientScale?: number;
+  ambientCap?: number;
+  grainScale?: number;
 }
 
-// Reusable offscreen canvases for DOF, Neon glow, film grain, and static bg/text caching
-let dofCanvas: HTMLCanvasElement | null = null;
-let neonGlowCanvas: HTMLCanvasElement | null = null;
-let grainTileCanvas: HTMLCanvasElement | null = null;
-let bgCacheCanvas: HTMLCanvasElement | null = null;
-let bgCacheKey = '';
-let textCacheCanvas: HTMLCanvasElement | null = null;
-let textCacheKey = '';
-let filterSupported: boolean | null = null;
+interface TargetCaches {
+  dofCanvas: HTMLCanvasElement;
+  dofBlurCanvas: HTMLCanvasElement;
+  neonCanvas: HTMLCanvasElement;
+  neonBlurCanvas: HTMLCanvasElement;
+  bgCacheCanvas: HTMLCanvasElement;
+  bgCacheKey: string;
+  textCacheCanvas: HTMLCanvasElement;
+  textCacheKey: string;
+}
 
-function supportsCanvasFilter(ctx: CanvasRenderingContext2D): boolean {
-  if (filterSupported !== null) return filterSupported;
-  filterSupported = 'filter' in ctx;
-  return filterSupported;
+const targetCacheMap = new WeakMap<HTMLCanvasElement, TargetCaches>();
+let fallbackCache: TargetCaches | null = null;
+let grainTileCanvas: HTMLCanvasElement | null = null;
+
+function createTargetCaches(): TargetCaches {
+  return {
+    dofCanvas: document.createElement('canvas'),
+    dofBlurCanvas: document.createElement('canvas'),
+    neonCanvas: document.createElement('canvas'),
+    neonBlurCanvas: document.createElement('canvas'),
+    bgCacheCanvas: document.createElement('canvas'),
+    bgCacheKey: '',
+    textCacheCanvas: document.createElement('canvas'),
+    textCacheKey: '',
+  };
+}
+
+function getTargetCaches(canvas: HTMLCanvasElement | null | undefined): TargetCaches {
+  if (!canvas) {
+    if (!fallbackCache) fallbackCache = createTargetCaches();
+    return fallbackCache;
+  }
+  let caches = targetCacheMap.get(canvas);
+  if (!caches) {
+    caches = createTargetCaches();
+    targetCacheMap.set(canvas, caches);
+  }
+  return caches;
 }
 
 function getGrainTile(): HTMLCanvasElement {
@@ -117,8 +147,21 @@ export function renderScene(
   ctx: CanvasRenderingContext2D,
   config: RenderConfig,
   opts: RenderOptions
-) {
-  const { width, height, phase, isInteractiveTypeMode, charAges, showCursor, cursorBlinkOn, fontReadyKey } = opts;
+): number {
+  const {
+    width,
+    height,
+    phase,
+    isInteractiveTypeMode,
+    charAges,
+    showCursor,
+    cursorBlinkOn,
+    fontReadyKey,
+    dofScale = 0.5,
+    ambientScale = 1,
+    ambientCap = 60,
+    grainScale = 1,
+  } = opts;
   const {
     palette,
     fontFamily,
@@ -136,21 +179,22 @@ export function renderScene(
     customMotifs,
   } = config;
 
-  // 1. Background (cached offscreen by bg config + dimensions)
+  const caches = getTargetCaches(ctx.canvas);
+
+  // 1. Background (cached per render target)
   const wInt = Math.max(1, Math.round(width));
   const hInt = Math.max(1, Math.round(height));
   const nextBgKey = `${palette.bg}|${config.bgGradient?.enabled}|${config.bgGradient?.color2}|${config.bgGradient?.angle}|${config.customBg?.id ?? ''}|${config.customBgOpacity}|${wInt}x${hInt}`;
-  if (!bgCacheCanvas) bgCacheCanvas = document.createElement('canvas');
-  if (bgCacheKey !== nextBgKey) {
-    bgCacheCanvas.width = wInt;
-    bgCacheCanvas.height = hInt;
-    const bctx = bgCacheCanvas.getContext('2d');
+  if (caches.bgCacheKey !== nextBgKey) {
+    caches.bgCacheCanvas.width = wInt;
+    caches.bgCacheCanvas.height = hInt;
+    const bctx = caches.bgCacheCanvas.getContext('2d');
     if (bctx) {
       drawBackground(bctx, config, wInt, hInt);
-      bgCacheKey = nextBgKey;
+      caches.bgCacheKey = nextBgKey;
     }
   }
-  ctx.drawImage(bgCacheCanvas, 0, 0, width, height);
+  ctx.drawImage(caches.bgCacheCanvas, 0, 0, width, height);
 
   // 2. Layout & Anchors
   const layout = computeTextLayoutAndAnchors(
@@ -206,38 +250,49 @@ export function renderScene(
     }
   };
 
-  // 4. Back Layer (with optional Depth-of-Field blur + scale-down + soft contact shadow)
+  // 4. Back Layer (filter-free 2-pass downsample/upsample DOF + reused soft contact shadow)
   if (depth && width > 0 && height > 0) {
-    if (!dofCanvas) dofCanvas = document.createElement('canvas');
-    const dw = Math.max(1, Math.round(width));
-    const dh = Math.max(1, Math.round(height));
-    if (dofCanvas.width !== dw || dofCanvas.height !== dh) {
-      dofCanvas.width = dw;
-      dofCanvas.height = dh;
+    const scale1 = Math.max(0.2, Math.min(0.6, dofScale));
+    const dw = Math.max(1, Math.round(width * scale1));
+    const dh = Math.max(1, Math.round(height * scale1));
+    if (caches.dofCanvas.width !== dw || caches.dofCanvas.height !== dh) {
+      caches.dofCanvas.width = dw;
+      caches.dofCanvas.height = dh;
     }
-    const dctx = dofCanvas.getContext('2d');
-    if (dctx) {
-      dctx.clearRect(0, 0, dw, dh);
+    const bw = Math.max(1, Math.round(dw * 0.5));
+    const bh = Math.max(1, Math.round(dh * 0.5));
+    if (caches.dofBlurCanvas.width !== bw || caches.dofBlurCanvas.height !== bh) {
+      caches.dofBlurCanvas.width = bw;
+      caches.dofBlurCanvas.height = bh;
+    }
+
+    const dctx = caches.dofCanvas.getContext('2d');
+    const bctx = caches.dofBlurCanvas.getContext('2d');
+    if (dctx && bctx) {
+      dctx.setTransform(scale1, 0, 0, scale1, 0, 0);
+      dctx.clearRect(0, 0, width, height);
       drawLayer(dctx, 'back');
 
+      bctx.setTransform(1, 0, 0, 1, 0, 0);
+      bctx.clearRect(0, 0, bw, bh);
+      bctx.imageSmoothingEnabled = true;
+      bctx.imageSmoothingQuality = 'high';
+      bctx.drawImage(caches.dofCanvas, 0, 0, bw, bh);
+
       ctx.save();
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
       ctx.translate(width / 2, height / 2);
       ctx.scale(0.97, 0.97);
       ctx.translate(-width / 2, -height / 2);
 
-      // Soft contact shadow under back layer
+      // Soft contact shadow reusing the downsampled layer (zero extra blur pass)
       ctx.globalAlpha = 0.12;
-      if (supportsCanvasFilter(ctx)) {
-        ctx.filter = 'blur(3px)';
-      }
-      ctx.drawImage(dofCanvas, 2, 4, width, height);
+      ctx.drawImage(caches.dofBlurCanvas, 2, 4, width, height);
 
-      // Back layer at 0.85 alpha with subtle 1.5px DOF blur
+      // Soft DOF back layer
       ctx.globalAlpha = 0.85;
-      if (supportsCanvasFilter(ctx)) {
-        ctx.filter = 'blur(1.5px)';
-      }
-      ctx.drawImage(dofCanvas, 0, 0, width, height);
+      ctx.drawImage(caches.dofCanvas, 0, 0, width, height);
       ctx.restore();
     } else {
       drawLayer(ctx, 'back');
@@ -247,17 +302,17 @@ export function renderScene(
   }
 
   // 4b. Ambient particles (between back layer and text)
-  if (config.ambient && config.ambientAmount > 0) {
-    renderAmbientParticles(ctx, width, height, phase, seed, config.ambientAmount, palette);
+  const effectiveAmbient = Math.min(ambientCap / 60, config.ambientAmount * ambientScale);
+  if (config.ambient && effectiveAmbient > 0.01) {
+    renderAmbientParticles(ctx, width, height, phase, seed, effectiveAmbient, palette);
   }
 
-  // 5. Typography (cached offscreen by text/font/palette/size; blitted each frame)
+  // 5. Typography (cached per render target)
   const nextTextKey = `${config.text}|${fontFamily}|${layout.fontWeight}|${textAlign}|${palette.text}|${wInt}x${hInt}|${fontReadyKey ?? ''}`;
-  if (!textCacheCanvas) textCacheCanvas = document.createElement('canvas');
-  if (textCacheKey !== nextTextKey) {
-    textCacheCanvas.width = wInt;
-    textCacheCanvas.height = hInt;
-    const tctx = textCacheCanvas.getContext('2d');
+  if (caches.textCacheKey !== nextTextKey) {
+    caches.textCacheCanvas.width = wInt;
+    caches.textCacheCanvas.height = hInt;
+    const tctx = caches.textCacheCanvas.getContext('2d');
     if (tctx) {
       tctx.clearRect(0, 0, wInt, hInt);
       tctx.fillStyle = palette.text;
@@ -265,10 +320,10 @@ export function renderScene(
       for (const line of layout.lines) {
         tctx.fillText(line.text, line.x, line.y);
       }
-      textCacheKey = nextTextKey;
+      caches.textCacheKey = nextTextKey;
     }
   }
-  ctx.drawImage(textCacheCanvas, 0, 0, width, height);
+  ctx.drawImage(caches.textCacheCanvas, 0, 0, width, height);
 
   // Optional blinking cursor in Type mode
   if (showCursor && cursorBlinkOn) {
@@ -285,27 +340,40 @@ export function renderScene(
   // 6. Front Layer (weaving over letters)
   drawLayer(ctx, 'front');
 
-  // 6b. Neon offscreen glow pass (replaces per-frame shadowBlur with fast half-res additive composite)
+  // 6b. Neon filter-free 2-pass glow (0.5x -> 0.2x downsample + additive upscale)
   if (style === 'neon' && width > 0 && height > 0) {
-    if (!neonGlowCanvas) neonGlowCanvas = document.createElement('canvas');
     const gw = Math.max(1, Math.round(width * 0.5));
     const gh = Math.max(1, Math.round(height * 0.5));
-    if (neonGlowCanvas.width !== gw || neonGlowCanvas.height !== gh) {
-      neonGlowCanvas.width = gw;
-      neonGlowCanvas.height = gh;
+    if (caches.neonCanvas.width !== gw || caches.neonCanvas.height !== gh) {
+      caches.neonCanvas.width = gw;
+      caches.neonCanvas.height = gh;
     }
-    const gctx = neonGlowCanvas.getContext('2d');
-    if (gctx) {
+    const bw = Math.max(1, Math.round(width * 0.2));
+    const bh = Math.max(1, Math.round(height * 0.2));
+    if (caches.neonBlurCanvas.width !== bw || caches.neonBlurCanvas.height !== bh) {
+      caches.neonBlurCanvas.width = bw;
+      caches.neonBlurCanvas.height = bh;
+    }
+
+    const gctx = caches.neonCanvas.getContext('2d');
+    const nbctx = caches.neonBlurCanvas.getContext('2d');
+    if (gctx && nbctx) {
       gctx.setTransform(0.5, 0, 0, 0.5, 0, 0);
       gctx.clearRect(0, 0, width, height);
       drawLayer(gctx, 'front');
+
+      nbctx.setTransform(1, 0, 0, 1, 0, 0);
+      nbctx.clearRect(0, 0, bw, bh);
+      nbctx.imageSmoothingEnabled = true;
+      nbctx.imageSmoothingQuality = 'high';
+      nbctx.drawImage(caches.neonCanvas, 0, 0, bw, bh);
+
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = 0.42;
-      if (supportsCanvasFilter(ctx)) {
-        ctx.filter = 'blur(6px)';
-      }
-      ctx.drawImage(neonGlowCanvas, 0, 0, width, height);
+      ctx.globalAlpha = 0.52;
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(caches.neonBlurCanvas, 0, 0, width, height);
       ctx.restore();
     }
   }
@@ -322,13 +390,14 @@ export function renderScene(
     ctx.restore();
   }
 
-  if (grain > 0.01) {
+  const effGrain = grain * grainScale;
+  if (effGrain > 0.01) {
     ctx.save();
     const tile = getGrainTile();
     const pattern = ctx.createPattern(tile, 'repeat');
     if (pattern) {
       ctx.globalCompositeOperation = 'soft-light';
-      ctx.globalAlpha = grain * 0.22;
+      ctx.globalAlpha = effGrain * 0.22;
       ctx.fillStyle = pattern;
       ctx.fillRect(0, 0, width, height);
     }
