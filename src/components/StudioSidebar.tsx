@@ -1,0 +1,633 @@
+import React from 'react';
+import {
+  Download,
+  Film,
+  Image as ImageIcon,
+  Monitor,
+  RefreshCw,
+  Sparkles,
+  Trash2,
+  Type,
+  Upload,
+} from 'lucide-react';
+import { ASPECT_RATIOS, BUILT_IN_FONTS, MOTION_PRESETS, PALETTES } from '../constants/presets';
+import { AspectRatioId, FontOption, MotionPresetId, Palette, RenderConfig, ThemeStyleId } from '../types';
+
+interface StudioSidebarProps {
+  config: RenderConfig;
+  fonts: FontOption[];
+  exportStatus: { active: boolean; pct: number; label: string };
+  onChangeText: (text: string) => void;
+  onRegrow: () => void;
+  onChangeStyle: (style: ThemeStyleId) => void;
+  onChangeMotion: (motion: MotionPresetId) => void;
+  onChangePalette: (palette: Palette) => void;
+  onChangeFont: (family: string) => void;
+  onChangeAspectRatio: (ar: AspectRatioId) => void;
+  onChangeDensity: (d: number) => void;
+  onChangeScale: (s: number) => void;
+  onUploadMotifs: (files: FileList) => void;
+  onRemoveMotif: (id: string) => void;
+  onUploadBackground: (file: File) => void;
+  onClearBackground: () => void;
+  onChangeBgOpacity: (val: number) => void;
+  onUploadFont: (file: File) => void;
+  onExportMp4: (is4k: boolean) => void;
+  onExportHtmlBundle: () => void;
+  onExportPngZip: () => void;
+  onExportPng: () => void;
+  onExportSvg: () => void;
+}
+
+const STYLE_OPTIONS: { id: ThemeStyleId; label: string; desc: string }[] = [
+  { id: 'natural', label: 'Natural', desc: 'Rose vines & leaves' },
+  { id: 'sakura', label: 'Sakura', desc: 'Cherry blossoms' },
+  { id: 'modern', label: 'Modern', desc: 'Minimalist arcs & orbs' },
+  { id: 'neon', label: 'Neon', desc: 'Glowing cyber flares' },
+  { id: 'celestial', label: 'Celestial', desc: 'Stars & crescent moons' },
+  { id: 'custom', label: 'Custom', desc: 'Your uploaded motifs' },
+];
+
+export const StudioSidebar: React.FC<StudioSidebarProps> = ({
+  config,
+  fonts,
+  exportStatus,
+  onChangeText,
+  onRegrow,
+  onChangeStyle,
+  onChangeMotion,
+  onChangePalette,
+  onChangeFont,
+  onChangeAspectRatio,
+  onChangeDensity,
+  onChangeScale,
+  onUploadMotifs,
+  onRemoveMotif,
+  onUploadBackground,
+  onClearBackground,
+  onChangeBgOpacity,
+  onUploadFont,
+  onExportMp4,
+  onExportHtmlBundle,
+  onExportPngZip,
+  onExportPng,
+  onExportSvg,
+}) => {
+  const sectionLabel: React.CSSProperties = {
+    fontFamily: 'var(--ui-font)',
+    fontSize: '11px',
+    letterSpacing: '0.08em',
+    textTransform: 'uppercase',
+    color: '#b4bac5',
+    marginBottom: '8px',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  };
+
+  const activeMotion = MOTION_PRESETS.find((m) => m.id === config.motion) ?? MOTION_PRESETS[0];
+
+  return (
+    <aside
+      aria-label="Wallpaper Studio Controls"
+      className="sidebar-scroll studio-sidebar"
+    >
+      {/* Header matching Type Garden Poster style */}
+      <div>
+        <div
+          style={{
+            fontFamily: '"Playfair Display", Georgia, serif',
+            fontSize: '28px',
+            fontWeight: 700,
+            lineHeight: 1.1,
+            color: '#ffffff',
+          }}
+        >
+          Wallpaper
+        </div>
+        <div
+          className="mono"
+          style={{ fontSize: '12px', color: '#9ca3af', marginTop: '6px' }}
+        >
+          {config.aspectRatio} · {activeMotion.durationSec}s loop · 30 fps
+        </div>
+      </div>
+
+      {/* Words */}
+      <div>
+        <div style={sectionLabel}>
+          <span>Words</span>
+        </div>
+        <textarea
+          value={config.text}
+          onChange={(e) => onChangeText(e.target.value)}
+          spellCheck={false}
+          rows={1}
+          placeholder="in bloom"
+          style={{
+            width: '100%',
+            background: '#070709',
+            color: '#fff',
+            border: '1px solid rgba(255,255,255,0.18)',
+            borderRadius: '10px',
+            padding: '10px 14px',
+            fontFamily: '"Playfair Display", Georgia, serif',
+            fontSize: '18px',
+            resize: 'vertical',
+            outline: 'none',
+          }}
+        />
+        <button
+          className="pill-btn"
+          onClick={onRegrow}
+          style={{
+            marginTop: '10px',
+            background: 'transparent',
+            color: '#f3f4f6',
+            border: '1px solid rgba(255,255,255,0.22)',
+            padding: '7px 14px',
+            fontSize: '12px',
+          }}
+        >
+          <RefreshCw size={12} /> Regrow garden
+        </button>
+      </div>
+
+      {/* Theme Picker */}
+      <div>
+        <div style={sectionLabel}>
+          <span>Theme Picker</span>
+          <Sparkles size={12} />
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+          {STYLE_OPTIONS.map((opt) => {
+            const active = config.style === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                aria-pressed={active}
+                className="studio-card-btn"
+                onClick={() => onChangeStyle(opt.id)}
+                style={{
+                  textAlign: 'left',
+                  padding: '10px 12px',
+                  borderRadius: '10px',
+                  cursor: 'pointer',
+                  background: active ? '#141418' : '#09090b',
+                  color: '#f8fafc',
+                  border: active ? '1.5px solid #ffffff' : '1px solid rgba(255,255,255,0.16)',
+                }}
+              >
+                <div style={{ fontSize: '13px', fontWeight: 600, fontFamily: 'var(--ui-font)' }}>
+                  {opt.label}
+                </div>
+                <div style={{ fontSize: '11px', color: '#b4bac5', marginTop: '3px' }}>
+                  {opt.desc}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Custom Uploads (Motifs, Background, Font) */}
+      <div
+        style={{
+          background: '#1c1e26',
+          borderRadius: '12px',
+          padding: '12px',
+          border: '1px solid rgba(255,255,255,0.08)',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '10px',
+        }}
+      >
+        <div style={{ ...sectionLabel, marginBottom: 0 }}>
+          <span>Upload Your Own Design</span>
+          <Upload size={12} />
+        </div>
+
+        {/* Upload Motifs */}
+        <label
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '8px',
+            padding: '8px 10px',
+            borderRadius: '8px',
+            border: '1px dashed rgba(255,255,255,0.22)',
+            cursor: 'pointer',
+            fontSize: '12px',
+            fontFamily: 'var(--ui-font)',
+            background: 'rgba(255,255,255,0.03)',
+          }}
+        >
+          <ImageIcon size={14} /> Upload Motif (PNG / SVG)
+          <input
+            type="file"
+            accept="image/png,image/svg+xml,image/webp"
+            multiple
+            hidden
+            onChange={(e) => e.target.files && onUploadMotifs(e.target.files)}
+          />
+        </label>
+
+        {config.customMotifs.length > 0 && (
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+            {config.customMotifs.map((m) => (
+              <div
+                key={m.id}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                  background: '#111216',
+                  padding: '4px 7px',
+                  borderRadius: '6px',
+                  fontSize: '11px',
+                }}
+              >
+                <img src={m.dataUrl} alt={m.name} style={{ width: 18, height: 18, objectFit: 'contain' }} />
+                <span style={{ maxWidth: 80, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {m.name}
+                </span>
+                <button
+                  onClick={() => onRemoveMotif(m.id)}
+                  style={{ background: 'none', border: 'none', color: '#f87171', cursor: 'pointer', padding: 0 }}
+                  title="Remove motif"
+                >
+                  <Trash2 size={12} />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Upload Background & Font row */}
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+          <label
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '5px',
+              padding: '7px 8px',
+              borderRadius: '8px',
+              background: '#262934',
+              cursor: 'pointer',
+              fontSize: '11px',
+              fontFamily: 'var(--ui-font)',
+            }}
+          >
+            <ImageIcon size={12} /> BG Image
+            <input
+              type="file"
+              accept="image/*"
+              hidden
+              onChange={(e) => e.target.files?.[0] && onUploadBackground(e.target.files[0])}
+            />
+          </label>
+
+          <label
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '5px',
+              padding: '7px 8px',
+              borderRadius: '8px',
+              background: '#262934',
+              cursor: 'pointer',
+              fontSize: '11px',
+              fontFamily: 'var(--ui-font)',
+            }}
+          >
+            <Type size={12} /> Custom Font
+            <input
+              type="file"
+              accept=".ttf,.otf,.woff,.woff2"
+              hidden
+              onChange={(e) => e.target.files?.[0] && onUploadFont(e.target.files[0])}
+            />
+          </label>
+        </div>
+
+        {config.customBg && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '11px' }}>
+            <span style={{ color: '#9ca3af' }}>BG Opacity</span>
+            <input
+              type="range"
+              min={0.1}
+              max={1}
+              step={0.05}
+              value={config.customBgOpacity}
+              onChange={(e) => onChangeBgOpacity(parseFloat(e.target.value))}
+              style={{ flex: 1 }}
+            />
+            <button
+              onClick={onClearBackground}
+              style={{ background: 'none', border: 'none', color: '#f87171', cursor: 'pointer' }}
+              title="Clear background image"
+            >
+              <Trash2 size={13} />
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Typography & Density */}
+      <div>
+        <div style={sectionLabel}>
+          <span>Font & Density</span>
+        </div>
+        <select
+          value={config.fontFamily}
+          onChange={(e) => onChangeFont(e.target.value)}
+          style={{
+            width: '100%',
+            background: '#0f1014',
+            color: '#fff',
+            border: '1px solid rgba(255,255,255,0.14)',
+            borderRadius: '8px',
+            padding: '8px 10px',
+            fontSize: '12px',
+            fontFamily: 'var(--ui-font)',
+            marginBottom: '10px',
+          }}
+        >
+          {fonts.map((f) => (
+            <option key={f.id} value={f.family}>
+              {f.name}
+            </option>
+          ))}
+        </select>
+
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', fontSize: '11px' }}>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', color: '#9ca3af' }}>
+            Density ({config.density.toFixed(1)}x)
+            <input
+              type="range"
+              min={0.5}
+              max={1.8}
+              step={0.1}
+              value={config.density}
+              onChange={(e) => onChangeDensity(parseFloat(e.target.value))}
+            />
+          </label>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', color: '#9ca3af' }}>
+            Size ({config.motifScale.toFixed(1)}x)
+            <input
+              type="range"
+              min={0.6}
+              max={1.6}
+              step={0.1}
+              value={config.motifScale}
+              onChange={(e) => onChangeScale(parseFloat(e.target.value))}
+            />
+          </label>
+        </div>
+      </div>
+
+      {/* Motion Presets (2-column grid matching Type Garden Poster UI) */}
+      <div>
+        <div style={sectionLabel}>
+          <span>Motion</span>
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+          {MOTION_PRESETS.map((m) => {
+            const active = config.motion === m.id;
+            return (
+              <button
+                key={m.id}
+                type="button"
+                aria-pressed={active}
+                className="studio-card-btn"
+                onClick={() => onChangeMotion(m.id)}
+                style={{
+                  textAlign: 'left',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '4px',
+                  padding: '10px 11px',
+                  borderRadius: '10px',
+                  cursor: 'pointer',
+                  background: active ? '#141418' : '#09090b',
+                  color: '#f8fafc',
+                  border: active ? '1.5px solid #ffffff' : '1px solid rgba(255,255,255,0.16)',
+                }}
+              >
+                <span style={{ fontSize: '12px', fontWeight: 600, fontFamily: 'var(--ui-font)' }}>
+                  {m.name}
+                </span>
+                <span style={{ fontSize: '11px', color: '#b4bac5', lineHeight: 1.35 }}>
+                  {m.subtitle}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Palette */}
+      <div>
+        <div style={sectionLabel}>
+          <span>Palette</span>
+        </div>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '10px' }}>
+          {PALETTES.map((p) => {
+            const active = config.palette.id === p.id;
+            return (
+              <button
+                key={p.id}
+                type="button"
+                aria-label={`Select ${p.name} color palette`}
+                aria-pressed={active}
+                onClick={() => onChangePalette(p)}
+                title={p.name}
+                style={{
+                  width: 32,
+                  height: 32,
+                  borderRadius: '999px',
+                  padding: 0,
+                  cursor: 'pointer',
+                  border: active ? '2px solid #fff' : '1px solid rgba(255,255,255,0.28)',
+                  background: `linear-gradient(135deg, ${p.bg} 50%, ${p.primary} 50%)`,
+                  transform: active ? 'scale(1.1)' : 'scale(1)',
+                  transition: 'transform 0.15s ease',
+                }}
+              />
+            );
+          })}
+        </div>
+
+        {/* Custom color pickers */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '6px', fontSize: '10px' }}>
+          {(
+            [
+              ['bg', 'BG'],
+              ['primary', 'Accent 1'],
+              ['secondary', 'Accent 2'],
+              ['text', 'Text'],
+            ] as const
+          ).map(([key, label]) => (
+            <label
+              key={key}
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: '4px',
+                color: '#9ca3af',
+                cursor: 'pointer',
+              }}
+            >
+              <input
+                type="color"
+                value={config.palette[key]}
+                onChange={(e) =>
+                  onChangePalette({ ...config.palette, id: 'custom-colors', name: 'Custom', [key]: e.target.value })
+                }
+                style={{ width: '100%', height: 26, border: 'none', background: 'none', cursor: 'pointer' }}
+              />
+              {label}
+            </label>
+          ))}
+        </div>
+      </div>
+
+      {/* Aspect Ratio & Live Wallpaper Export */}
+      <div
+        style={{
+          background: '#1c1e26',
+          borderRadius: '12px',
+          padding: '14px',
+          border: '1px solid rgba(255,255,255,0.1)',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '10px',
+        }}
+      >
+        <div style={{ ...sectionLabel, marginBottom: 0 }}>
+          <span>Live Wallpaper Export</span>
+          <Monitor size={12} />
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
+          {ASPECT_RATIOS.map((ar) => {
+            const active = config.aspectRatio === ar.id;
+            return (
+              <button
+                key={ar.id}
+                onClick={() => onChangeAspectRatio(ar.id)}
+                style={{
+                  padding: '6px 8px',
+                  borderRadius: '8px',
+                  cursor: 'pointer',
+                  fontSize: '11px',
+                  fontFamily: 'var(--ui-font)',
+                  background: active ? '#fff' : '#111216',
+                  color: active ? '#111' : '#d1d5db',
+                  border: '1px solid rgba(255,255,255,0.1)',
+                }}
+              >
+                {ar.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {exportStatus.active ? (
+          <div style={{ padding: '10px', background: '#111216', borderRadius: '8px' }}>
+            <div style={{ fontSize: '11px', fontFamily: 'var(--ui-font)', marginBottom: '6px' }}>
+              {exportStatus.label} ({exportStatus.pct}%)
+            </div>
+            <div style={{ width: '100%', height: 6, background: '#262934', borderRadius: 999 }}>
+              <div
+                style={{
+                  width: `${exportStatus.pct}%`,
+                  height: '100%',
+                  background: '#22c55e',
+                  borderRadius: 999,
+                  transition: 'width 0.15s ease',
+                }}
+              />
+            </div>
+          </div>
+        ) : (
+          <>
+            <button
+              className="pill-btn"
+              onClick={() => onExportMp4(false)}
+              style={{
+                width: '100%',
+                background: '#ffffff',
+                color: '#111111',
+                fontWeight: 600,
+                padding: '10px 14px',
+              }}
+            >
+              <Film size={14} /> Download MP4 Live Wallpaper
+            </button>
+
+            <button
+              className="pill-btn"
+              onClick={onExportHtmlBundle}
+              style={{
+                width: '100%',
+                background: '#2563eb',
+                color: '#ffffff',
+                border: 'none',
+                padding: '9px 14px',
+              }}
+              title="Self-contained interactive HTML wallpaper for Lively Wallpaper (Windows) or Wallpaper Engine"
+            >
+              <Download size={14} /> Interactive Wallpaper (.zip)
+            </button>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '6px' }}>
+              <button
+                className="pill-btn"
+                onClick={onExportPngZip}
+                style={{ background: '#262934', color: '#e5e7eb', fontSize: '11px', padding: '7px 6px' }}
+              >
+                Frames .zip
+              </button>
+              <button
+                className="pill-btn"
+                onClick={onExportPng}
+                style={{ background: '#262934', color: '#e5e7eb', fontSize: '11px', padding: '7px 6px' }}
+              >
+                PNG
+              </button>
+              <button
+                className="pill-btn"
+                onClick={onExportSvg}
+                style={{ background: '#262934', color: '#e5e7eb', fontSize: '11px', padding: '7px 6px' }}
+              >
+                SVG
+              </button>
+            </div>
+
+            <button
+              className="pill-btn"
+              onClick={() => onExportMp4(true)}
+              style={{
+                width: '100%',
+                background: 'transparent',
+                color: '#9ca3af',
+                fontSize: '11px',
+                padding: '6px 10px',
+              }}
+            >
+              Export 4K / High-Res MP4
+            </button>
+          </>
+        )}
+      </div>
+    </aside>
+  );
+};
+
+export { BUILT_IN_FONTS };

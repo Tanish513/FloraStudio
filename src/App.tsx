@@ -1,0 +1,496 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Download, Pause, Play, RefreshCw, Sparkles, Upload } from 'lucide-react';
+import { ASPECT_RATIOS, BUILT_IN_FONTS, MOTION_PRESETS, PALETTES } from './constants/presets';
+import { CanvasStage } from './components/CanvasStage';
+import { StudioSidebar } from './components/StudioSidebar';
+import { exportPngSnapshot, exportSvgSnapshot } from './engine/gardenEngine';
+import { exportLoopVideo, exportPngFramesZip } from './export/videoExporter';
+import { exportLiveWallpaperBundle } from './export/wallpaperBundleExporter';
+import {
+  AppMode,
+  AspectRatioId,
+  CustomAsset,
+  FontOption,
+  MotionPresetId,
+  Palette,
+  RenderConfig,
+  ThemeStyleId,
+} from './types';
+
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+function loadImage(dataUrl: string): Promise<HTMLImageElement> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.src = dataUrl;
+  });
+}
+
+export function App() {
+  const [mode, setMode] = useState<AppMode>('type');
+  const [fonts, setFonts] = useState<FontOption[]>(BUILT_IN_FONTS);
+  const [config, setConfig] = useState<RenderConfig>({
+    text: 'bloom',
+    style: 'natural',
+    motion: 'breathe',
+    palette: PALETTES[0],
+    fontFamily: BUILT_IN_FONTS[0].family,
+    seed: 1337,
+    density: 1.0,
+    motifScale: 1.0,
+    aspectRatio: '16:9',
+    customMotifs: [],
+    customBg: null,
+    customBgOpacity: 0.35,
+  });
+
+  const [exportStatus, setExportStatus] = useState({ active: false, pct: 0, label: '' });
+  const [isPaused, setIsPaused] = useState(false);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const charAgesRef = useRef<Map<number, number>>(new Map());
+
+  // Initialize ages for initial word
+  useEffect(() => {
+    for (let i = 0; i < config.text.length; i++) {
+      if (!charAgesRef.current.has(i)) charAgesRef.current.set(i, 1.2);
+    }
+  }, []);
+
+  // Direct keyboard typing in Type mode
+  useEffect(() => {
+    if (mode !== 'type') return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) {
+        return;
+      }
+
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        charAgesRef.current.clear();
+        setConfig((c) => ({ ...c, text: '' }));
+      } else if (e.key === 'Backspace') {
+        e.preventDefault();
+        setConfig((c) => {
+          const next = c.text.slice(0, -1);
+          charAgesRef.current.delete(next.length);
+          return { ...c, text: next };
+        });
+      } else if (e.key.length === 1) {
+        e.preventDefault();
+        setConfig((c) => {
+          const idx = c.text.length;
+          charAgesRef.current.set(idx, 0);
+          return { ...c, text: c.text + e.key };
+        });
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [mode]);
+
+  const handleUploadMotifs = useCallback(async (files: FileList) => {
+    const added: CustomAsset[] = [];
+    for (const file of Array.from(files)) {
+      const dataUrl = await readFileAsDataUrl(file);
+      const image = await loadImage(dataUrl);
+      added.push({
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        name: file.name,
+        dataUrl,
+        kind: 'motif',
+        image,
+      });
+    }
+    setConfig((c) => ({
+      ...c,
+      style: 'custom',
+      customMotifs: [...c.customMotifs, ...added],
+    }));
+  }, []);
+
+  const handleUploadBackground = useCallback(async (file: File) => {
+    const dataUrl = await readFileAsDataUrl(file);
+    const image = await loadImage(dataUrl);
+    setConfig((c) => ({
+      ...c,
+      customBg: {
+        id: `bg-${Date.now()}`,
+        name: file.name,
+        dataUrl,
+        kind: 'background',
+        image,
+      },
+    }));
+  }, []);
+
+  const handleUploadFont = useCallback(async (file: File) => {
+    const familyName = `CustomFont_${Date.now()}`;
+    const buffer = await file.arrayBuffer();
+    const fontFace = new FontFace(familyName, buffer);
+    await fontFace.load();
+    document.fonts.add(fontFace);
+    const newFont: FontOption = {
+      id: familyName,
+      name: file.name.replace(/\.[^/.]+$/, ''),
+      family: `"${familyName}", sans-serif`,
+      category: 'custom',
+    };
+    setFonts((prev) => [...prev, newFont]);
+    setConfig((c) => ({ ...c, fontFamily: newFont.family }));
+  }, []);
+
+  const runExport = async (fn: () => Promise<void>) => {
+    try {
+      setExportStatus({ active: true, pct: 5, label: 'Preparing...' });
+      await fn();
+    } catch (err) {
+      console.error('Export failed:', err);
+      alert('Export failed: ' + (err instanceof Error ? err.message : String(err)));
+    } finally {
+      setTimeout(() => setExportStatus({ active: false, pct: 0, label: '' }), 900);
+    }
+  };
+
+  const handleExportMp4 = (is4k: boolean) => {
+    const ar = ASPECT_RATIOS.find((a) => a.id === config.aspectRatio) ?? ASPECT_RATIOS[0];
+    const preset = MOTION_PRESETS.find((m) => m.id === config.motion) ?? MOTION_PRESETS[0];
+    const w = is4k ? ar.hdWidth : ar.width;
+    const h = is4k ? ar.hdHeight : ar.height;
+    runExport(async () => {
+      await exportLoopVideo(config, w, h, 30, preset.durationSec, (pct, label) => {
+        setExportStatus({ active: true, pct, label });
+      });
+    });
+  };
+
+  const handleExportPngZip = () => {
+    const ar = ASPECT_RATIOS.find((a) => a.id === config.aspectRatio) ?? ASPECT_RATIOS[0];
+    const preset = MOTION_PRESETS.find((m) => m.id === config.motion) ?? MOTION_PRESETS[0];
+    runExport(async () => {
+      await exportPngFramesZip(config, ar.width, ar.height, 30, preset.durationSec, (pct, label) => {
+        setExportStatus({ active: true, pct, label });
+      });
+    });
+  };
+
+  const handleExportHtmlBundle = () => {
+    runExport(async () => {
+      await exportLiveWallpaperBundle(config, (pct, label) => {
+        setExportStatus({ active: true, pct, label });
+      });
+    });
+  };
+
+  const isDarkBg =
+    config.palette.bg.toLowerCase() === '#050505' ||
+    config.palette.bg.toLowerCase() === '#000000' ||
+    config.palette.bg.toLowerCase() === '#0d1b4c' ||
+    config.palette.bg.toLowerCase() === '#0e1a12' ||
+    config.palette.bg.toLowerCase() === '#140a1f' ||
+    config.palette.bg.toLowerCase() === '#133a2a';
+
+  const hudTextColor = mode === 'type' ? (isDarkBg ? '#f3f4f6' : '#111111') : '#f3f4f6';
+  const hudPillBg = mode === 'type' ? (isDarkBg ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)') : '#23262f';
+
+  const activeAr = ASPECT_RATIOS.find((a) => a.id === config.aspectRatio) ?? ASPECT_RATIOS[0];
+
+  return (
+    <div className={`studio-shell ${mode === 'studio' ? 'is-studio' : ''}`}>
+      {mode === 'studio' && (
+        <StudioSidebar
+          config={config}
+          fonts={fonts}
+          exportStatus={exportStatus}
+          onChangeText={(text) => setConfig((c) => ({ ...c, text }))}
+          onRegrow={() => setConfig((c) => ({ ...c, seed: Math.floor(Math.random() * 999999) }))}
+          onChangeStyle={(style: ThemeStyleId) => setConfig((c) => ({ ...c, style }))}
+          onChangeMotion={(motion: MotionPresetId) => setConfig((c) => ({ ...c, motion }))}
+          onChangePalette={(palette: Palette) => setConfig((c) => ({ ...c, palette }))}
+          onChangeFont={(fontFamily: string) => setConfig((c) => ({ ...c, fontFamily }))}
+          onChangeAspectRatio={(aspectRatio: AspectRatioId) => setConfig((c) => ({ ...c, aspectRatio }))}
+          onChangeDensity={(density: number) => setConfig((c) => ({ ...c, density }))}
+          onChangeScale={(motifScale: number) => setConfig((c) => ({ ...c, motifScale }))}
+          onUploadMotifs={handleUploadMotifs}
+          onRemoveMotif={(id) =>
+            setConfig((c) => ({ ...c, customMotifs: c.customMotifs.filter((m) => m.id !== id) }))
+          }
+          onUploadBackground={handleUploadBackground}
+          onClearBackground={() => setConfig((c) => ({ ...c, customBg: null }))}
+          onChangeBgOpacity={(customBgOpacity) => setConfig((c) => ({ ...c, customBgOpacity }))}
+          onUploadFont={handleUploadFont}
+          onExportMp4={handleExportMp4}
+          onExportHtmlBundle={handleExportHtmlBundle}
+          onExportPngZip={handleExportPngZip}
+          onExportPng={() => canvasRef.current && exportPngSnapshot(canvasRef.current)}
+          onExportSvg={() => canvasRef.current && exportSvgSnapshot(canvasRef.current)}
+        />
+      )}
+
+      {/* Main Canvas Area */}
+      <div className="studio-stage">
+        <CanvasStage
+          mode={mode}
+          config={config}
+          charAgesRef={charAgesRef}
+          canvasRef={canvasRef}
+          isPaused={isPaused}
+        />
+
+        {/* Studio Bottom-Right Playback & Resolution Pill */}
+        {mode === 'studio' && (
+          <div
+            style={{
+              position: 'absolute',
+              bottom: 16,
+              right: 20,
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+              background: 'rgba(12, 12, 14, 0.85)',
+              backdropFilter: 'blur(8px)',
+              border: '1px solid rgba(255,255,255,0.14)',
+              borderRadius: '999px',
+              padding: '5px 12px',
+              zIndex: 20,
+            }}
+          >
+            <span className="mono" style={{ fontSize: '11px', color: '#cbd5e1' }}>
+              {activeAr.width}×{activeAr.height} · 30fps
+            </span>
+            <button
+              type="button"
+              onClick={() => setIsPaused((p) => !p)}
+              aria-label={isPaused ? 'Resume animation' : 'Pause animation'}
+              className="pill-btn"
+              style={{
+                padding: '4px 10px',
+                minHeight: '28px',
+                fontSize: '11px',
+                background: '#23262f',
+                color: '#f8fafc',
+                border: '1px solid rgba(255,255,255,0.16)',
+              }}
+            >
+              {isPaused ? <Play size={11} /> : <Pause size={11} />}
+              {isPaused ? 'Play' : 'Pause'}
+            </button>
+          </div>
+        )}
+
+        {/* Top-Right Mode Switcher */}
+        <div
+          style={{
+            position: 'absolute',
+            top: 18,
+            right: 20,
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            zIndex: 20,
+          }}
+        >
+          <div
+            style={{
+              display: 'inline-flex',
+              background: mode === 'type' ? '#111111' : '#23262f',
+              padding: '4px',
+              borderRadius: '999px',
+              border: '1px solid rgba(255,255,255,0.14)',
+            }}
+          >
+            <button
+              onClick={() => setMode('type')}
+              className="mono"
+              style={{
+                border: 'none',
+                borderRadius: '999px',
+                padding: '6px 14px',
+                fontSize: '12px',
+                cursor: 'pointer',
+                background: mode === 'type' ? '#ffffff' : 'transparent',
+                color: mode === 'type' ? '#111111' : '#d1d5db',
+                fontWeight: 600,
+              }}
+            >
+              Type
+            </button>
+            <button
+              onClick={() => setMode('studio')}
+              className="mono"
+              style={{
+                border: 'none',
+                borderRadius: '999px',
+                padding: '6px 14px',
+                fontSize: '12px',
+                cursor: 'pointer',
+                background: mode === 'studio' ? '#ffffff' : 'transparent',
+                color: mode === 'studio' ? '#111111' : '#d1d5db',
+                fontWeight: 600,
+              }}
+            >
+              Wallpaper Studio
+            </button>
+          </div>
+        </div>
+
+        {/* Type Mode Floating HUD */}
+        {mode === 'type' && (
+          <>
+            {/* Top-Left Style & Upload Quick Pills */}
+            <div
+              style={{
+                position: 'absolute',
+                top: 18,
+                left: 20,
+                display: 'flex',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                gap: '8px',
+                zIndex: 20,
+              }}
+            >
+              {(['natural', 'sakura', 'modern', 'neon', 'celestial'] as ThemeStyleId[]).map((st) => (
+                <button
+                  key={st}
+                  className="pill-btn"
+                  onClick={() => setConfig((c) => ({ ...c, style: st }))}
+                  style={{
+                    background: config.style === st ? hudTextColor : hudPillBg,
+                    color: config.style === st ? config.palette.bg : hudTextColor,
+                  }}
+                >
+                  <Sparkles size={12} /> {st.charAt(0).toUpperCase() + st.slice(1)}
+                </button>
+              ))}
+
+              <label
+                className="pill-btn"
+                style={{ background: hudPillBg, color: hudTextColor }}
+                title="Upload your own PNG/SVG design motif"
+              >
+                <Upload size={12} /> Upload Design
+                <input
+                  type="file"
+                  accept="image/png,image/svg+xml,image/webp"
+                  multiple
+                  hidden
+                  onChange={(e) => e.target.files && handleUploadMotifs(e.target.files)}
+                />
+              </label>
+
+              <button
+                className="pill-btn"
+                onClick={() => setConfig((c) => ({ ...c, seed: Math.floor(Math.random() * 999999) }))}
+                style={{ background: hudPillBg, color: hudTextColor }}
+              >
+                <RefreshCw size={12} /> Regrow
+              </button>
+            </div>
+
+            {/* Bottom HUD */}
+            <div
+              style={{
+                position: 'absolute',
+                bottom: 18,
+                left: 20,
+                right: 20,
+                display: 'flex',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '12px',
+                zIndex: 20,
+              }}
+            >
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                <div
+                  className="mono"
+                  style={{ fontSize: '11px', color: hudTextColor, opacity: 0.68 }}
+                >
+                  type to grow · space cuts · backspace withers · enter clears
+                </div>
+
+                {/* Palette Swatches */}
+                <div
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '7px',
+                    padding: '6px 10px',
+                    borderRadius: '999px',
+                    background: hudPillBg,
+                    border: '1px solid rgba(128,128,128,0.2)',
+                  }}
+                >
+                  {PALETTES.map((p) => {
+                    const active = config.palette.id === p.id;
+                    return (
+                      <button
+                        key={p.id}
+                        onClick={() => setConfig((c) => ({ ...c, palette: p }))}
+                        title={p.name}
+                        style={{
+                          width: 20,
+                          height: 20,
+                          borderRadius: '999px',
+                          padding: 0,
+                          cursor: 'pointer',
+                          border: active ? `2px solid ${hudTextColor}` : '1px solid rgba(128,128,128,0.35)',
+                          background: `linear-gradient(135deg, ${p.bg} 50%, ${p.primary} 50%)`,
+                          transform: active ? 'scale(1.15)' : 'scale(1)',
+                        }}
+                      />
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Quick Export Buttons */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <button
+                  className="pill-btn"
+                  onClick={() => canvasRef.current && exportPngSnapshot(canvasRef.current)}
+                  style={{ background: hudPillBg, color: hudTextColor }}
+                >
+                  PNG
+                </button>
+                <button
+                  className="pill-btn"
+                  onClick={() => canvasRef.current && exportSvgSnapshot(canvasRef.current)}
+                  style={{ background: hudPillBg, color: hudTextColor }}
+                >
+                  SVG
+                </button>
+                <button
+                  className="pill-btn"
+                  onClick={() => setMode('studio')}
+                  style={{
+                    background: hudTextColor,
+                    color: config.palette.bg,
+                    fontWeight: 600,
+                  }}
+                >
+                  <Download size={13} /> Download Live Wallpaper
+                </button>
+              </div>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export default App;

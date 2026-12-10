@@ -1,0 +1,91 @@
+export type ThemeStyleId = 'natural' | 'sakura' | 'modern' | 'neon' | 'celestial' | 'custom';
+
+export type MotionPresetId =
+  | 'breathe'
+  | 'growWither'
+  | 'typed'
+  | 'gust'
+  | 'reach'
+  | 'scatter'
+  | 'visitor';
+
+export type AspectRatioId = '16:9' | '21:9' | '9:16' | '1:1';
+
+export type AppMode = 'type' | 'studio';
+
+export interface Palette {
+  id: string;
+  name: string;
+  bg: string;
+  primary: string;   // Flower / Primary Accent
+  secondary: string; // Vine / Secondary Accent
+  text: string;
+}
+
+export interface MotionPreset {
+  id: MotionPresetId;
+  name: string;
+  subtitle: string;
+  durationSec: number;
+}
+
+export interface AspectRatioOption {
+  id: AspectRatioId;
+  label: string;
+  description: string;
+  width: number;
+  height: number;
+  hdWidth: number;
+  hdHeight: number;
+}
+
+export interface CustomAsset {
+  id: string;
+  name: string;
+  dataUrl: string;
+  kind: 'motif' | 'background';
+  image?: HTMLImageElement;
+}
+
+export interface FontOption {
+  id: string;
+  name: string;
+  family: string;
+  category: 'serif' | 'sans' | 'mono' | 'custom';
+}
+
+export interface RenderConfig {
+  text: string;
+  style: ThemeStyleId;
+  motion: MotionPresetId;
+  palette: Palette;
+  fontFamily: string;
+  seed: number;
+  density: number; // 0.5 to 1.8
+  motifScale: number; // 0.6 to 1.6
+  aspectRatio: AspectRatioId;
+  customMotifs: CustomAsset[];
+  customBg: CustomAsset | null;
+  customBgOpacity: number; // 0.1 to 1.0
+}
+
+export interface GlyphAnchor {
+  x: number;
+  y: number;
+  nx: number; // outward normal x
+  ny: number; // outward normal y
+  charIndex: number;
+  wordIndex: number;
+  layer: 'back' | 'front';
+}
+
+export interface CharLayout {
+  char: string;
+  index: number;
+  wordIndex: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  fontSize: number;
+}

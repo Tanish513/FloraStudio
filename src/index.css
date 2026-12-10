@@ -1,0 +1,131 @@
+:root {
+  color-scheme: light dark;
+  --ui-font: 'DM Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --sans-font: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  font-family: var(--sans-font);
+  -webkit-font-smoothing: antialiased;
+}
+
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible,
+label:focus-within {
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
+}
+
+.pill-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 999px;
+  padding: 7px 14px;
+  min-height: 36px;
+  font-family: var(--ui-font);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  border: 1px solid rgba(128, 128, 128, 0.28);
+  transition: transform 0.16s ease, opacity 0.16s ease, background-color 0.16s ease, border-color 0.16s ease;
+  user-select: none;
+}
+
+.pill-btn:hover {
+  transform: translateY(-1px);
+}
+
+.pill-btn:active {
+  transform: translateY(0);
+}
+
+.studio-card-btn {
+  transition: border-color 0.16s ease, background-color 0.16s ease, transform 0.12s ease;
+}
+
+.studio-card-btn:hover {
+  border-color: rgba(255, 255, 255, 0.45) !important;
+}
+
+.mono {
+  font-family: var(--ui-font);
+}
+
+.studio-shell {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: row;
+  position: relative;
+}
+
+.studio-sidebar {
+  width: 344px;
+  min-width: 320px;
+  height: 100%;
+  background: #0c0c0e;
+  color: #f8fafc;
+  border-right: 1px solid rgba(255, 255, 255, 0.12);
+  padding: 22px 20px 30px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.studio-stage {
+  flex: 1;
+  position: relative;
+  height: 100%;
+  display: flex;
+}
+
+@media (max-width: 768px) {
+  .studio-shell.is-studio {
+    flex-direction: column-reverse;
+  }
+
+  .studio-sidebar {
+    width: 100%;
+    min-width: 0;
+    height: 54%;
+    border-right: none;
+    border-top: 1px solid rgba(255, 255, 255, 0.12);
+    padding: 16px 16px 24px;
+  }
+
+  .studio-stage {
+    height: 46%;
+  }
+}
+
+.sidebar-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.sidebar-scroll::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.28);
+  border-radius: 999px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pill-btn,
+  .studio-card-btn {
+    transition: none !important;
+  }
+}
