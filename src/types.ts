@@ -8,7 +8,10 @@ export type MotionPresetId =
   | 'reach'
   | 'scatter'
   | 'visitor'
-  | 'calm';
+  | 'calm'
+  | 'bloomCycle'
+  | 'sunrise'
+  | 'pulse';
 
 export type AspectRatioId = '16:9' | '21:9' | '9:16' | '9:19.5' | '9:20' | '1:1';
 
@@ -88,6 +91,7 @@ export interface RenderConfig {
   qualityMode: QualityMode;
   idlePauseMinutes: number; // 0 = off, >0 = pause when idle in calm mode
   introEnabled: boolean;
+  letterFloat: boolean;
   interactive: boolean;
   scenesEnabled: boolean;
   sceneIntervalSec: number;

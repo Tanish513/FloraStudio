@@ -83,6 +83,7 @@ export function App() {
     qualityMode: 'auto',
     idlePauseMinutes: 0,
     introEnabled: false,
+    letterFloat: false,
     interactive: true,
     scenesEnabled: false,
     sceneIntervalSec: 30,
@@ -449,6 +450,7 @@ export function App() {
           onChangeQualityMode={(qualityMode: QualityMode) => setConfig((c) => ({ ...c, qualityMode }))}
           onChangeIdlePause={(idlePauseMinutes: number) => setConfig((c) => ({ ...c, idlePauseMinutes }))}
           onChangeIntroEnabled={(introEnabled: boolean) => setConfig((c) => ({ ...c, introEnabled }))}
+          onChangeLetterFloat={(letterFloat: boolean) => setConfig((c) => ({ ...c, letterFloat }))}
           onChangeScenesEnabled={(scenesEnabled: boolean) => setConfig((c) => ({ ...c, scenesEnabled }))}
           onChangeSceneInterval={(sceneIntervalSec: number) => setConfig((c) => ({ ...c, sceneIntervalSec }))}
           onChangeSceneShuffle={(sceneShuffle: boolean) => setConfig((c) => ({ ...c, sceneShuffle }))}

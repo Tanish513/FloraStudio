@@ -2,7 +2,7 @@ import { MotionPresetId, RenderConfig } from '../types';
 import { computeTextLayoutAndAnchors } from './glyphAnchors';
 import { blendMotionFrames, evaluateMotion, MotionPointerInput } from './motion';
 import { renderAmbientParticles } from './ambient';
-import { mulberry32 } from './prng';
+import { loopNoise, mulberry32 } from './prng';
 import { renderNaturalTheme, ThemeRenderContext } from '../themes/naturalRenderer';
 import { renderSakuraTheme } from '../themes/sakuraRenderer';
 import { renderModernTheme } from '../themes/modernRenderer';
@@ -29,6 +29,13 @@ export interface RenderOptions {
   grainScale?: number;
 }
 
+interface GlyphSprite {
+  canvas: HTMLCanvasElement;
+  pad: number;
+  w: number;
+  h: number;
+}
+
 interface TargetCaches {
   dofCanvas: HTMLCanvasElement;
   dofBlurCanvas: HTMLCanvasElement;
@@ -38,11 +45,13 @@ interface TargetCaches {
   bgCacheKey: string;
   textCacheCanvas: HTMLCanvasElement;
   textCacheKey: string;
+  glyphSpriteCache: Map<string, GlyphSprite>;
+  glyphSpriteKey: string;
 }
 
 const targetCacheMap = new WeakMap<HTMLCanvasElement, TargetCaches>();
 let fallbackCache: TargetCaches | null = null;
-let grainTileCanvas: HTMLCanvasElement | null = null;
+let grainTiles: HTMLCanvasElement[] | null = null;
 
 function createTargetCaches(): TargetCaches {
   return {
@@ -54,6 +63,8 @@ function createTargetCaches(): TargetCaches {
     bgCacheKey: '',
     textCacheCanvas: document.createElement('canvas'),
     textCacheKey: '',
+    glyphSpriteCache: new Map(),
+    glyphSpriteKey: '',
   };
 }
 
@@ -70,26 +81,30 @@ function getTargetCaches(canvas: HTMLCanvasElement | null | undefined): TargetCa
   return caches;
 }
 
-function getGrainTile(): HTMLCanvasElement {
-  if (grainTileCanvas) return grainTileCanvas;
-  const tile = document.createElement('canvas');
-  tile.width = 128;
-  tile.height = 128;
-  const tctx = tile.getContext('2d');
-  if (tctx) {
-    const img = tctx.createImageData(128, 128);
-    const prng = mulberry32(424242);
-    for (let i = 0; i < img.data.length; i += 4) {
-      const v = Math.floor(prng() * 255);
-      img.data[i] = v;
-      img.data[i + 1] = v;
-      img.data[i + 2] = v;
-      img.data[i + 3] = 255;
+function getGrainTiles(): HTMLCanvasElement[] {
+  if (grainTiles) return grainTiles;
+  const tiles: HTMLCanvasElement[] = [];
+  for (let tIdx = 0; tIdx < 4; tIdx++) {
+    const tile = document.createElement('canvas');
+    tile.width = 128;
+    tile.height = 128;
+    const tctx = tile.getContext('2d');
+    if (tctx) {
+      const img = tctx.createImageData(128, 128);
+      const prng = mulberry32(424242 + tIdx * 9973);
+      for (let i = 0; i < img.data.length; i += 4) {
+        const v = Math.floor(prng() * 255);
+        img.data[i] = v;
+        img.data[i + 1] = v;
+        img.data[i + 2] = v;
+        img.data[i + 3] = 255;
+      }
+      tctx.putImageData(img, 0, 0);
     }
-    tctx.putImageData(img, 0, 0);
+    tiles.push(tile);
   }
-  grainTileCanvas = tile;
-  return tile;
+  grainTiles = tiles;
+  return tiles;
 }
 
 export function drawCoverImage(
@@ -280,7 +295,12 @@ export function renderScene(
     }
   };
 
-  // 4. Back Layer (filter-free 2-pass downsample/upsample DOF + reused soft contact shadow)
+  // Pointer/tilt parallax offset (<= 1.5% of width)
+  const pWeight = opts.pointer?.active ? (opts.pointer.weight ?? 1) : 0;
+  const parX = opts.pointer ? (opts.pointer.x - 0.5) * 0.015 * width * pWeight : 0;
+  const parY = opts.pointer ? (opts.pointer.y - 0.5) * 0.015 * height * pWeight : 0;
+
+  // 4. Back Layer (filter-free 2-pass downsample/upsample DOF + reused soft contact shadow + parallax)
   if (depth && width > 0 && height > 0) {
     const scale1 = Math.max(0.2, Math.min(0.6, dofScale));
     const dw = Math.max(1, Math.round(width * scale1));
@@ -312,7 +332,7 @@ export function renderScene(
       ctx.save();
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
-      ctx.translate(width / 2, height / 2);
+      ctx.translate(width / 2 - parX * 0.7, height / 2 - parY * 0.7);
       ctx.scale(0.97, 0.97);
       ctx.translate(-width / 2, -height / 2);
 
@@ -328,32 +348,93 @@ export function renderScene(
       drawLayer(ctx, 'back');
     }
   } else {
+    ctx.save();
+    ctx.translate(-parX * 0.7, -parY * 0.7);
     drawLayer(ctx, 'back');
+    ctx.restore();
   }
 
-  // 4b. Ambient particles (between back layer and text)
-  const effectiveAmbient = Math.min(ambientCap / 60, config.ambientAmount * ambientScale);
-  if (config.ambient && effectiveAmbient > 0.01) {
+  // 4b. Ambient particles + extra wither-detached petals during bloomCycle/growWither
+  const isWitheringMotion = config.motion === 'bloomCycle' || config.motion === 'growWither';
+  const witherBurst = isWitheringMotion && phase > 0.68 && phase < 0.95 ? 0.25 : 0;
+  const effectiveAmbient = Math.min(ambientCap / 60, (config.ambientAmount + witherBurst) * ambientScale);
+  if ((config.ambient || witherBurst > 0) && effectiveAmbient > 0.01) {
     renderAmbientParticles(ctx, width, height, phase, seed, effectiveAmbient, palette);
   }
 
-  // 5. Typography (cached per render target)
-  const nextTextKey = `${config.text}|${fontFamily}|${layout.fontWeight}|${textAlign}|${palette.text}|${wInt}x${hInt}|${fontReadyKey ?? ''}`;
-  if (caches.textCacheKey !== nextTextKey) {
-    caches.textCacheCanvas.width = wInt;
-    caches.textCacheCanvas.height = hInt;
-    const tctx = caches.textCacheCanvas.getContext('2d');
-    if (tctx) {
-      tctx.clearRect(0, 0, wInt, hInt);
-      tctx.fillStyle = palette.text;
-      tctx.font = `${layout.fontWeight} ${layout.fontSize}px ${fontFamily}`;
-      for (const line of layout.lines) {
-        tctx.fillText(line.text, line.x, line.y);
-      }
-      caches.textCacheKey = nextTextKey;
-    }
+  // 4c. Subtle moving light highlight for Natural / Celestial / Sunrise
+  if (style === 'natural' || style === 'celestial' || config.motion === 'sunrise') {
+    const rayX = width * (0.5 + 0.35 * Math.cos(phase * Math.PI * 2));
+    const rayY = height * (0.28 + 0.12 * Math.sin(phase * Math.PI * 2));
+    const rayR = Math.max(width, height) * 0.55;
+    ctx.save();
+    const rayGrad = ctx.createRadialGradient(rayX, rayY, 0, rayX, rayY, rayR);
+    rayGrad.addColorStop(0, palette.primary + '14');
+    rayGrad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = rayGrad;
+    ctx.fillRect(0, 0, width, height);
+    ctx.restore();
   }
-  ctx.drawImage(caches.textCacheCanvas, 0, 0, width, height);
+
+  // 5. Typography (cached offscreen or per-glyph sprite when Letter Float is enabled)
+  if (config.letterFloat) {
+    const spriteBaseKey = `${fontFamily}|${layout.fontWeight}|${layout.fontSize.toFixed(1)}|${palette.text}`;
+    if (caches.glyphSpriteKey !== spriteBaseKey) {
+      caches.glyphSpriteCache.clear();
+      caches.glyphSpriteKey = spriteBaseKey;
+    }
+    const pad = Math.ceil(layout.fontSize * 0.25);
+    const maxOffset = layout.fontSize * 0.015;
+    for (const ch of layout.chars) {
+      let sprite = caches.glyphSpriteCache.get(ch.char);
+      if (!sprite) {
+        const sc = document.createElement('canvas');
+        const sw = Math.max(4, Math.ceil(ch.width + pad * 2));
+        const sh = Math.max(4, Math.ceil(layout.fontSize * 1.3 + pad * 2));
+        sc.width = sw;
+        sc.height = sh;
+        const sctx = sc.getContext('2d');
+        if (sctx) {
+          sctx.fillStyle = palette.text;
+          sctx.font = `${layout.fontWeight} ${layout.fontSize}px ${fontFamily}`;
+          sctx.fillText(ch.char, pad, layout.fontSize * 0.95 + pad);
+        }
+        sprite = { canvas: sc, pad, w: sw, h: sh };
+        caches.glyphSpriteCache.set(ch.char, sprite);
+      }
+      const nx = loopNoise(ch.index * 0.7, 0.3, phase, seed + 801);
+      const ny = loopNoise(ch.index * 0.7, 1.9, phase, seed + 802);
+      const rot = loopNoise(ch.index * 0.7, 3.1, phase, seed + 803) * 0.025;
+      ctx.save();
+      ctx.translate(ch.x + ch.width / 2 + nx * maxOffset, ch.y - layout.fontSize * 0.4 + ny * maxOffset);
+      ctx.rotate(rot);
+      ctx.drawImage(
+        sprite.canvas,
+        -ch.width / 2 - sprite.pad,
+        -layout.fontSize * 0.55 - sprite.pad,
+        sprite.w,
+        sprite.h
+      );
+      ctx.restore();
+    }
+  } else {
+    const nextTextKey = `${config.text}|${fontFamily}|${layout.fontWeight}|${textAlign}|${palette.text}|${wInt}x${hInt}|${fontReadyKey ?? ''}`;
+    if (caches.textCacheKey !== nextTextKey) {
+      caches.textCacheCanvas.width = wInt;
+      caches.textCacheCanvas.height = hInt;
+      const tctx = caches.textCacheCanvas.getContext('2d');
+      if (tctx) {
+        tctx.clearRect(0, 0, wInt, hInt);
+        tctx.fillStyle = palette.text;
+        tctx.font = `${layout.fontWeight} ${layout.fontSize}px ${fontFamily}`;
+        for (const line of layout.lines) {
+          tctx.fillText(line.text, line.x, line.y);
+        }
+        caches.textCacheKey = nextTextKey;
+      }
+    }
+    ctx.drawImage(caches.textCacheCanvas, 0, 0, width, height);
+  }
 
   // Optional blinking cursor in Type mode
   if (showCursor && cursorBlinkOn) {
@@ -367,8 +448,11 @@ export function renderScene(
     ctx.restore();
   }
 
-  // 6. Front Layer (weaving over letters)
+  // 6. Front Layer (weaving over letters with subtle opposite parallax <= 1.5% of width)
+  ctx.save();
+  ctx.translate(parX, parY);
   drawLayer(ctx, 'front');
+  ctx.restore();
 
   // 6b. Neon filter-free 2-pass glow (0.5x -> 0.2x downsample + additive upscale)
   if (style === 'neon' && width > 0 && height > 0) {
@@ -423,14 +507,18 @@ export function renderScene(
   const effGrain = grain * grainScale;
   if (effGrain > 0.01) {
     ctx.save();
-    const tile = getGrainTile();
+    const tiles = getGrainTiles();
+    // Periodic animated film grain (cycles 4 pre-generated tiles cleanly across phase)
+    const tile = tiles[Math.floor(((phase % 1) + 1) % 1 * 4) % 4];
     const pattern = ctx.createPattern(tile, 'repeat');
     if (pattern) {
       if (typeof DOMMatrix !== 'undefined' && typeof pattern.setTransform === 'function') {
-        pattern.setTransform(new DOMMatrix().scale(u, u));
+        const shiftX = Math.round(Math.sin(phase * Math.PI * 2) * 16) * u;
+        const shiftY = Math.round(Math.cos(phase * Math.PI * 2) * 16) * u;
+        pattern.setTransform(new DOMMatrix().translate(shiftX, shiftY).scale(u, u));
       }
       ctx.globalCompositeOperation = 'soft-light';
-      ctx.globalAlpha = effGrain * 0.22;
+      ctx.globalAlpha = effGrain * 0.08;
       ctx.fillStyle = pattern;
       ctx.fillRect(0, 0, width, height);
     }

@@ -112,8 +112,33 @@ export function evaluateMotion(
           base = 1 - mod + mod * Math.sin(phase * tau + itemSeed * tau);
           break;
         }
+        case 'bloomCycle': {
+          // Seed -> bud -> bloom -> petals fall -> reseed (exact 0 at 0 and 1)
+          const p = (phase - normIndex * 0.1 + 1) % 1;
+          if (p < 0.08) base = 0;
+          else if (p < 0.5) base = smoothstep(0.08, 0.5, p);
+          else if (p < 0.72) base = 1;
+          else if (p < 0.94) base = 1 - smoothstep(0.72, 0.94, p);
+          else base = 0;
+          break;
+        }
+        case 'sunrise': {
+          const wave = 0.5 + 0.5 * Math.sin((phase - normIndex * 0.35) * tau);
+          base = 0.76 + 0.24 * wave * Math.max(0.3, intensity);
+          break;
+        }
+        case 'pulse': {
+          // 120 BPM = 8 beats per 4s loop (integer 8 cycles -> seamless)
+          const beat = Math.pow(0.5 + 0.5 * Math.sin(phase * tau * 8 - normIndex * 1.4), 2);
+          base = 0.78 + 0.22 * beat * Math.max(0.3, intensity);
+          break;
+        }
       }
     }
+
+    // Subtle bloom-wave shimmer across letters (periodic)
+    const bloomWave = 0.94 + 0.06 * Math.sin((phase - normIndex) * tau);
+    base = clamp(base * (preset === 'typed' || preset === 'growWither' || preset === 'bloomCycle' ? 1 : bloomWave), 0, 1.05);
 
     if (introProgress < 1) {
       const introWindow = smoothstep(normIndex * 0.45, Math.min(1, normIndex * 0.45 + 0.55), introProgress);
@@ -142,9 +167,9 @@ export function evaluateMotion(
         dy: -gustStrength * 13 * u * Math.max(0.25, intensity) + noiseDy,
       };
     }
-    if (preset === 'reach') {
-      const baseLx = Math.cos(p * tau) * 0.7;
-      const baseLy = Math.sin(p * tau) * 0.45 - 0.2;
+    if (preset === 'reach' || preset === 'sunrise') {
+      const baseLx = preset === 'sunrise' ? Math.cos(p * tau) * 0.9 : Math.cos(p * tau) * 0.7;
+      const baseLy = preset === 'sunrise' ? -0.55 + Math.sin(p * tau) * 0.25 : Math.sin(p * tau) * 0.45 - 0.2;
       const lx = pointer ? lerp(baseLx, pointer.x - 0.5, pWeight) : baseLx;
       const ly = pointer ? lerp(baseLy, pointer.y - 0.5, pWeight) : baseLy;
       const dx = (lx - (normX - 0.5)) * 22 * u * Math.max(0.25, intensity) + noiseDx * 0.6;

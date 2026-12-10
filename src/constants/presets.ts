@@ -28,6 +28,9 @@ export const MOTION_PRESETS: MotionPreset[] = [
   { id: 'scatter', name: 'Scatter', subtitle: 'Random bloom, fade · 6s', durationSec: 6 },
   { id: 'visitor', name: 'Visitor', subtitle: 'Butterfly / orb drops by · 7s', durationSec: 7 },
   { id: 'calm', name: 'Calm', subtitle: 'Gentle ambient · 12s', durationSec: 12 },
+  { id: 'bloomCycle', name: 'Bloom cycle', subtitle: 'Seed, bloom, petals fall · 8s', durationSec: 8 },
+  { id: 'sunrise', name: 'Sunrise', subtitle: 'Slow light sweep · 10s', durationSec: 10 },
+  { id: 'pulse', name: 'Pulse', subtitle: 'Rhythmic 120 BPM · 4s', durationSec: 4 },
 ];
 
 export const ASPECT_RATIOS: AspectRatioOption[] = [

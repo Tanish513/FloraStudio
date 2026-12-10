@@ -47,6 +47,7 @@ interface StudioSidebarProps {
   onChangeQualityMode: (q: QualityMode) => void;
   onChangeIdlePause: (mins: number) => void;
   onChangeIntroEnabled: (v: boolean) => void;
+  onChangeLetterFloat: (v: boolean) => void;
   onChangeScenesEnabled: (v: boolean) => void;
   onChangeSceneInterval: (sec: number) => void;
   onChangeSceneShuffle: (v: boolean) => void;
@@ -115,6 +116,7 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
   onChangeQualityMode,
   onChangeIdlePause,
   onChangeIntroEnabled,
+  onChangeLetterFloat,
   onChangeScenesEnabled,
   onChangeSceneInterval,
   onChangeSceneShuffle,
@@ -702,14 +704,24 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
             </select>
           </label>
         </div>
-        <label style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#e5e7eb', cursor: 'pointer', marginTop: '2px' }}>
-          <input
-            type="checkbox"
-            checked={config.introEnabled}
-            onChange={(e) => onChangeIntroEnabled(e.target.checked)}
-          />
-          Intro Grow-In Animation
-        </label>
+        <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', marginTop: '2px' }}>
+          <label style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#e5e7eb', cursor: 'pointer' }}>
+            <input
+              type="checkbox"
+              checked={config.introEnabled}
+              onChange={(e) => onChangeIntroEnabled(e.target.checked)}
+            />
+            Intro Grow-In
+          </label>
+          <label style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#e5e7eb', cursor: 'pointer' }}>
+            <input
+              type="checkbox"
+              checked={config.letterFloat}
+              onChange={(e) => onChangeLetterFloat(e.target.checked)}
+            />
+            Letter Float
+          </label>
+        </div>
       </div>
 
       {/* Scenes Playlist */}
