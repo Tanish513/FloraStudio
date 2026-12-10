@@ -106,10 +106,11 @@ export function evaluateMotion(
     const noiseDy = (n1y * 0.65 + n2y * 0.35) * 6.0 * amp;
 
     if (preset === 'gust') {
-      // Sweeping wind wave from -0.5 to 1.5 so edge strength at phase 0 and 1 is ~0 and equal
+      // Sweeping wind wave from -0.5 to 1.5 with smooth edge envelope so phase 0 and 1 match identically
       const waveCenter = p * 2.0 - 0.5;
       const dist = normX - waveCenter;
-      const gustStrength = Math.exp(-(dist * dist) / 0.045);
+      const envelope = smoothstep(0, 0.06, p) * (1 - smoothstep(0.94, 1.0, p));
+      const gustStrength = Math.exp(-(dist * dist) / 0.045) * envelope;
       return {
         dx: gustStrength * 38 * Math.max(0.25, intensity) + noiseDx,
         dy: -gustStrength * 14 * Math.max(0.25, intensity) + noiseDy,
