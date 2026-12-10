@@ -1,4 +1,5 @@
 import { ThemeRenderContext } from './naturalRenderer';
+import { adjustLightness, jitterHexColor } from '../engine/color';
 import { clamp, easeInOutCubic, easeOutBack, mulberry32, smoothstep } from '../engine/prng';
 
 function drawSakuraBlossom(
@@ -19,8 +20,11 @@ function drawSakuraBlossom(
   ctx.translate(x, y);
   ctx.rotate(rotation);
 
-  // 5 notched cherry blossom petals
-  ctx.fillStyle = primary;
+  // 5 notched cherry blossom petals with radial gradient shading
+  const grad = ctx.createRadialGradient(0, 0, r * 0.08, 0, 0, r);
+  grad.addColorStop(0, adjustLightness(primary, 12));
+  grad.addColorStop(1, primary);
+  ctx.fillStyle = grad;
   for (let p = 0; p < 5; p++) {
     ctx.save();
     ctx.rotate((p / 5) * Math.PI * 2);
@@ -56,7 +60,7 @@ function drawSakuraBlossom(
 }
 
 export function renderSakuraTheme(rc: ThemeRenderContext) {
-  const { ctx, width, height, fontSize, anchors, palette, seed, motifScale, motion, charAges, layer } = rc;
+  const { ctx, width, height, fontSize, anchors, palette, seed, motifScale, colorVariation, motion, charAges, layer } = rc;
   const prng = mulberry32(seed + 505);
   const maxCharIndex = anchors.reduce((m, a) => Math.max(m, a.charIndex), 1);
   const baseLen = Math.max(14, fontSize * 0.68) * motifScale;
@@ -103,7 +107,7 @@ export function renderSakuraTheme(rc: ThemeRenderContext) {
         ey,
         blossomR,
         itemSeed * Math.PI * 2 + motion.swayX * 2,
-        palette.primary,
+        jitterHexColor(palette.primary, itemSeed, colorVariation),
         palette.bg,
         palette.text,
         bloomP

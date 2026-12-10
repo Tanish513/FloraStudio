@@ -37,10 +37,24 @@ function loadImage(dataUrl: string): Promise<HTMLImageElement> {
   });
 }
 
+const CUSTOM_PALETTE_KEY = 'floratype_custom_palette_v1';
+
+function loadSavedCustomPalette(): Palette | null {
+  try {
+    const raw = localStorage.getItem(CUSTOM_PALETTE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && parsed.bg && parsed.primary && parsed.secondary && parsed.text) return parsed;
+  } catch {
+    // ignore storage errors
+  }
+  return null;
+}
+
 export function App() {
   const [mode, setMode] = useState<AppMode>('type');
   const [fonts, setFonts] = useState<FontOption[]>(BUILT_IN_FONTS);
-  const [config, setConfig] = useState<RenderConfig>({
+  const [config, setConfig] = useState<RenderConfig>(() => ({
     text: 'bloom',
     style: 'natural',
     motion: 'breathe',
@@ -48,7 +62,12 @@ export function App() {
     intensity: 0.7,
     ambient: true,
     ambientAmount: 0.35,
-    palette: PALETTES[0],
+    colorVariation: 0.5,
+    depth: true,
+    grain: 0.2,
+    vignette: 0.25,
+    bgGradient: { enabled: false, color2: '#1a1a2e', angle: 135 },
+    palette: loadSavedCustomPalette() ?? PALETTES[0],
     fontFamily: BUILT_IN_FONTS[0].family,
     fontWeight: BUILT_IN_FONTS[0].weight,
     textAlign: 'center',
@@ -60,7 +79,7 @@ export function App() {
     customMotifs: [],
     customBg: null,
     customBgOpacity: 0.35,
-  });
+  }));
 
   const [exportStatus, setExportStatus] = useState({ active: false, pct: 0, label: '' });
   const [isPaused, setIsPaused] = useState(false);
@@ -253,7 +272,21 @@ export function App() {
           onChangeIntensity={(intensity: number) => setConfig((c) => ({ ...c, intensity }))}
           onChangeAmbient={(ambient: boolean) => setConfig((c) => ({ ...c, ambient }))}
           onChangeAmbientAmount={(ambientAmount: number) => setConfig((c) => ({ ...c, ambientAmount }))}
-          onChangePalette={(palette: Palette) => setConfig((c) => ({ ...c, palette }))}
+          onChangeColorVariation={(colorVariation: number) => setConfig((c) => ({ ...c, colorVariation }))}
+          onChangeDepth={(depth: boolean) => setConfig((c) => ({ ...c, depth }))}
+          onChangeGrain={(grain: number) => setConfig((c) => ({ ...c, grain }))}
+          onChangeVignette={(vignette: number) => setConfig((c) => ({ ...c, vignette }))}
+          onChangeBgGradient={(bgGradient) => setConfig((c) => ({ ...c, bgGradient }))}
+          onChangePalette={(palette: Palette) => {
+            if (palette.id === 'custom-colors') {
+              try {
+                localStorage.setItem(CUSTOM_PALETTE_KEY, JSON.stringify(palette));
+              } catch {
+                // ignore storage errors
+              }
+            }
+            setConfig((c) => ({ ...c, palette }));
+          }}
           onChangeFont={(fontFamily: string) => {
             const matched = fonts.find((f) => f.family === fontFamily);
             setConfig((c) => ({ ...c, fontFamily, fontWeight: matched?.weight ?? 700 }));

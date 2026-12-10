@@ -11,6 +11,12 @@ export const PALETTES: Palette[] = [
   { id: 'butter', name: 'Butter', bg: '#ffe9a8', primary: '#e4002b', secondary: '#0f5132', text: '#1a1a1a' },
   { id: 'blush', name: 'Blush', bg: '#fad4d8', primary: '#c8102e', secondary: '#274690', text: '#1a1a1a' },
   { id: 'mono', name: 'Mono', bg: '#000000', primary: '#f2f2f2', secondary: '#6e6e6e', text: '#ffffff' },
+  { id: 'sage', name: 'Sage', bg: '#e9efe6', primary: '#d94f3d', secondary: '#2e5c45', text: '#14241b' },
+  { id: 'espresso', name: 'Espresso', bg: '#1b1411', primary: '#f2a65a', secondary: '#7fa884', text: '#f7efe6' },
+  { id: 'cobalt', name: 'Cobalt', bg: '#10214b', primary: '#ffcf56', secondary: '#67b7dc', text: '#f8fafc' },
+  { id: 'velvet', name: 'Velvet', bg: '#220f1c', primary: '#ff6b9d', secondary: '#74c69d', text: '#fdf2f8' },
+  { id: 'sandstone', name: 'Sandstone', bg: '#ede4d5', primary: '#b53d28', secondary: '#355c7d', text: '#1c1917' },
+  { id: 'matcha', name: 'Matcha', bg: '#19261b', primary: '#f4a261', secondary: '#95d5b2', text: '#f1f5f0' },
 ];
 
 export const MOTION_PRESETS: MotionPreset[] = [

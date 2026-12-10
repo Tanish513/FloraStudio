@@ -66,6 +66,15 @@ export interface RenderConfig {
   intensity: number; // 0 to 1.0
   ambient: boolean;
   ambientAmount: number; // 0 to 1.0
+  colorVariation: number; // 0 to 1.0
+  depth: boolean;
+  grain: number; // 0 to 1.0
+  vignette: number; // 0 to 1.0
+  bgGradient: {
+    enabled: boolean;
+    color2: string;
+    angle: number;
+  };
   palette: Palette;
   fontFamily: string;
   fontWeight: number;

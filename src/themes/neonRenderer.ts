@@ -25,8 +25,6 @@ export function renderNeonTheme(rc: ThemeRenderContext) {
 
     ctx.save();
     ctx.strokeStyle = palette.secondary;
-    ctx.shadowColor = palette.secondary;
-    ctx.shadowBlur = 14 * motifScale;
     ctx.lineWidth = Math.max(1.8, fontSize * 0.015 * motifScale);
     ctx.lineCap = 'round';
     ctx.beginPath();
@@ -34,11 +32,9 @@ export function renderNeonTheme(rc: ThemeRenderContext) {
     ctx.lineTo(ex, ey);
     ctx.stroke();
 
-    // Glowing node or 4-point star flare
+    // Glowing node or 4-point star flare (glow composited via offscreen canvas in gardenEngine)
     ctx.translate(ex, ey);
     ctx.fillStyle = palette.primary;
-    ctx.shadowColor = palette.primary;
-    ctx.shadowBlur = 18 * motifScale;
 
     if (isStar) {
       const s = 11 * (fontSize / 160) * motifScale * growth;
@@ -63,8 +59,6 @@ export function renderNeonTheme(rc: ThemeRenderContext) {
     const vy = motion.visitorY * height;
     ctx.save();
     ctx.fillStyle = palette.primary;
-    ctx.shadowColor = palette.primary;
-    ctx.shadowBlur = 24;
     ctx.beginPath();
     ctx.arc(vx, vy, 8 * motifScale, 0, Math.PI * 2);
     ctx.fill();

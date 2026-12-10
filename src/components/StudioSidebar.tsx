@@ -28,6 +28,11 @@ interface StudioSidebarProps {
   onChangeIntensity: (intensity: number) => void;
   onChangeAmbient: (ambient: boolean) => void;
   onChangeAmbientAmount: (amount: number) => void;
+  onChangeColorVariation: (v: number) => void;
+  onChangeDepth: (d: boolean) => void;
+  onChangeGrain: (g: number) => void;
+  onChangeVignette: (v: number) => void;
+  onChangeBgGradient: (grad: RenderConfig['bgGradient']) => void;
   onChangePalette: (palette: Palette) => void;
   onChangeFont: (family: string) => void;
   onChangeTextAlign: (align: TextAlign) => void;
@@ -68,6 +73,11 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
   onChangeIntensity,
   onChangeAmbient,
   onChangeAmbientAmount,
+  onChangeColorVariation,
+  onChangeDepth,
+  onChangeGrain,
+  onChangeVignette,
+  onChangeBgGradient,
   onChangePalette,
   onChangeFont,
   onChangeTextAlign,
@@ -501,6 +511,70 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
               onChange={(e) => onChangeGrowthBias(parseFloat(e.target.value))}
             />
           </label>
+          <label
+            style={{ gridColumn: '1 / -1', display: 'flex', flexDirection: 'column', gap: '4px', color: '#9ca3af' }}
+            title="Per-flower hue and lightness variation"
+          >
+            Color Variation ({Math.round(config.colorVariation * 100)}%)
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.05}
+              value={config.colorVariation}
+              onChange={(e) => onChangeColorVariation(parseFloat(e.target.value))}
+            />
+          </label>
+        </div>
+      </div>
+
+      {/* Finish: Depth, Grain, Vignette */}
+      <div
+        style={{
+          background: '#14151a',
+          borderRadius: '12px',
+          padding: '12px',
+          border: '1px solid rgba(255,255,255,0.08)',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '8px',
+          fontSize: '11px',
+        }}
+      >
+        <div style={{ ...sectionLabel, marginBottom: 0 }}>
+          <span>Finish & Depth</span>
+        </div>
+        <label style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#e5e7eb', cursor: 'pointer' }}>
+          <input
+            type="checkbox"
+            checked={config.depth}
+            onChange={(e) => onChangeDepth(e.target.checked)}
+          />
+          Back-layer Depth of Field
+        </label>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', color: '#b4bac5' }}>
+            Film Grain ({Math.round(config.grain * 100)}%)
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.05}
+              value={config.grain}
+              onChange={(e) => onChangeGrain(parseFloat(e.target.value))}
+            />
+          </label>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', color: '#b4bac5' }}>
+            Vignette ({Math.round(config.vignette * 100)}%)
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.05}
+              value={config.vignette}
+              onChange={(e) => onChangeVignette(parseFloat(e.target.value))}
+            />
+          </label>
         </div>
       </div>
 
@@ -624,7 +698,7 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
           })}
         </div>
 
-        {/* Custom color pickers */}
+        {/* Custom color pickers + optional Gradient Background */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '6px', fontSize: '10px' }}>
           {(
             [
@@ -656,6 +730,38 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
               {label}
             </label>
           ))}
+        </div>
+
+        <div style={{ marginTop: '10px', display: 'flex', alignItems: 'center', gap: '8px', fontSize: '11px' }}>
+          <label style={{ display: 'flex', alignItems: 'center', gap: '5px', color: '#d1d5db', cursor: 'pointer' }}>
+            <input
+              type="checkbox"
+              checked={config.bgGradient.enabled}
+              onChange={(e) => onChangeBgGradient({ ...config.bgGradient, enabled: e.target.checked })}
+            />
+            Gradient BG
+          </label>
+          {config.bgGradient.enabled && (
+            <>
+              <input
+                type="color"
+                aria-label="Gradient second color"
+                value={config.bgGradient.color2}
+                onChange={(e) => onChangeBgGradient({ ...config.bgGradient, color2: e.target.value })}
+                style={{ width: 28, height: 22, border: 'none', background: 'none', cursor: 'pointer' }}
+              />
+              <input
+                type="range"
+                min={0}
+                max={360}
+                step={15}
+                value={config.bgGradient.angle}
+                onChange={(e) => onChangeBgGradient({ ...config.bgGradient, angle: parseInt(e.target.value, 10) })}
+                style={{ flex: 1 }}
+                aria-label="Gradient angle"
+              />
+            </>
+          )}
         </div>
       </div>
 

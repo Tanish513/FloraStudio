@@ -1,5 +1,6 @@
 import { GlyphAnchor, Palette } from '../types';
 import { MotionFrame } from '../engine/motion';
+import { adjustLightness, jitterHexColor } from '../engine/color';
 import { clamp, easeInOutCubic, easeOutBack, loopNoise, mulberry32, smoothstep } from '../engine/prng';
 
 export interface ThemeRenderContext {
@@ -11,6 +12,7 @@ export interface ThemeRenderContext {
   palette: Palette;
   seed: number;
   motifScale: number;
+  colorVariation: number;
   motion: MotionFrame;
   charAges?: Map<number, number>;
   layer: 'back' | 'front';
@@ -56,6 +58,7 @@ function drawLayeredRose(
   maxRadius: number,
   rotation: number,
   palette: Palette,
+  petalColor: string,
   bloomProgress: number
 ) {
   if (bloomProgress <= 0.02 || maxRadius <= 1) return;
@@ -68,8 +71,11 @@ function drawLayeredRose(
   ctx.translate(x, y);
   ctx.rotate(rotation);
 
-  // Softly irregular scalloped outer rose silhouette (2 overlapping petal tiers)
-  ctx.fillStyle = palette.primary;
+  // Subtle radial gradient shading (lighter center -> petalColor edge)
+  const grad = ctx.createRadialGradient(0, 0, r * 0.08, 0, 0, r * 1.1);
+  grad.addColorStop(0, adjustLightness(palette.primary, 10));
+  grad.addColorStop(1, petalColor);
+  ctx.fillStyle = grad;
   const outerPetals = 6;
   ctx.beginPath();
   for (let i = 0; i <= 72; i++) {
@@ -128,6 +134,8 @@ function drawPointedLeaf(
   angle: number,
   length: number,
   palette: Palette,
+  leafColor: string,
+  leafDarkColor: string,
   leafProgress: number
 ) {
   if (leafProgress <= 0.04 || length <= 2) return;
@@ -138,11 +146,18 @@ function drawPointedLeaf(
   ctx.translate(x, y);
   ctx.rotate(angle);
 
-  ctx.fillStyle = palette.secondary;
+  // Two-tone split along the center vein
+  ctx.fillStyle = leafColor;
   ctx.beginPath();
   ctx.moveTo(0, 0);
   ctx.bezierCurveTo(len * 0.28, -wid, len * 0.72, -wid * 0.75, len, 0);
-  ctx.bezierCurveTo(len * 0.72, wid * 0.75, len * 0.28, wid, 0, 0);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = leafDarkColor;
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.bezierCurveTo(len * 0.28, wid, len * 0.72, wid * 0.75, len, 0);
   ctx.closePath();
   ctx.fill();
 
@@ -214,7 +229,7 @@ export function drawButterfly(
 }
 
 export function renderNaturalTheme(rc: ThemeRenderContext) {
-  const { ctx, width, height, fontSize, anchors, palette, seed, motifScale, motion, charAges, layer } = rc;
+  const { ctx, width, height, fontSize, anchors, palette, seed, motifScale, colorVariation, motion, charAges, layer } = rc;
   const prng = mulberry32(seed + 101);
   const baseVineLen = Math.max(16, fontSize * 0.78) * motifScale;
   const maxCharIndex = anchors.reduce((m, a) => Math.max(m, a.charIndex), 1);
@@ -300,21 +315,24 @@ export function renderNaturalTheme(rc: ThemeRenderContext) {
     }
 
     // Paired pointed leaves along stem
+    const leafCol = jitterHexColor(palette.secondary, itemSeed, colorVariation);
+    const leafDarkCol = adjustLightness(palette.secondary, -8);
     if (leafP > 0.05) {
       const lf1 = cubicPoint(p0, p1, p2, p3, 0.48);
       const ang1 = cubicAngle(p0, p1, p2, p3, 0.48);
-      drawPointedLeaf(ctx, lf1.x, lf1.y, ang1 + 0.72, leafSize, palette, leafP);
-      drawPointedLeaf(ctx, lf1.x, lf1.y, ang1 - 0.78, leafSize * 0.85, palette, leafP);
+      drawPointedLeaf(ctx, lf1.x, lf1.y, ang1 + 0.72, leafSize, palette, leafCol, leafDarkCol, leafP);
+      drawPointedLeaf(ctx, lf1.x, lf1.y, ang1 - 0.78, leafSize * 0.85, palette, leafCol, leafDarkCol, leafP);
 
       if (hasSecondaryBud) {
         const lf2 = cubicPoint(p0, p1, p2, p3, 0.76);
         const ang2 = cubicAngle(p0, p1, p2, p3, 0.76);
-        drawPointedLeaf(ctx, lf2.x, lf2.y, ang2 + 0.65, leafSize * 0.78, palette, leafP);
+        drawPointedLeaf(ctx, lf2.x, lf2.y, ang2 + 0.65, leafSize * 0.78, palette, leafCol, leafDarkCol, leafP);
       }
     }
 
     // Blooming rose or curling tendril at stem tip
     if (hasFlower && bloomP > 0.02) {
+      const petalCol = jitterHexColor(palette.primary, itemSeed, colorVariation);
       drawLayeredRose(
         ctx,
         tipPt.x,
@@ -322,6 +340,7 @@ export function renderNaturalTheme(rc: ThemeRenderContext) {
         flowerSize,
         itemSeed * Math.PI * 2 + motion.swayX * 1.5,
         palette,
+        petalCol,
         bloomP
       );
     } else if (hasTendril && stemP > 0.75) {
