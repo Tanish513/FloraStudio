@@ -14,9 +14,9 @@ export function renderCustomTheme(
     return;
   }
 
-  const { ctx, width, height, fontSize, anchors, palette, seed, motifScale, motion, charAges, layer } = rc;
+  const { ctx, width, height, u, fontSize, anchors, palette, seed, motifScale, motion, charAges, layer } = rc;
   const prng = mulberry32(seed + 404);
-  const total = Math.max(1, anchors.length);
+  const maxCharIndex = anchors.reduce((m, a) => Math.max(m, a.charIndex), 1);
 
   for (let i = 0; i < anchors.length; i++) {
     const a = anchors[i];
@@ -30,7 +30,7 @@ export function renderCustomTheme(
     if (a.layer !== layer || !motif.image) continue;
 
     const age = charAges?.get(a.charIndex);
-    const growth = motion.getGrowth(i / total, itemSeed, age);
+    const growth = motion.getGrowth(a.charIndex / Math.max(1, maxCharIndex), itemSeed, age);
     if (growth <= 0.02) continue;
 
     const wind = motion.getWindOffset(a.x / width, a.y / height);
@@ -52,7 +52,7 @@ export function renderCustomTheme(
   if (layer === 'front' && motion.visitorVisible) {
     const motif = loadedMotifs[0];
     if (motif.image) {
-      const size = Math.max(28, fontSize * 0.2) * motifScale;
+      const size = fontSize * 0.2 * motifScale;
       ctx.save();
       ctx.translate(motion.visitorX * width, motion.visitorY * height);
       ctx.rotate(Math.sin(motion.phase * Math.PI * 2) * 0.2);
@@ -61,7 +61,7 @@ export function renderCustomTheme(
     } else {
       ctx.fillStyle = palette.primary;
       ctx.beginPath();
-      ctx.arc(motion.visitorX * width, motion.visitorY * height, 8, 0, Math.PI * 2);
+      ctx.arc(motion.visitorX * width, motion.visitorY * height, 8 * u * motifScale, 0, Math.PI * 2);
       ctx.fill();
     }
   }

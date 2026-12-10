@@ -42,7 +42,7 @@ function drawSakuraBlossom(
   // Delicate center stamens
   if (bloom > 0.4) {
     ctx.strokeStyle = bg;
-    ctx.lineWidth = Math.max(0.9, r * 0.06);
+    ctx.lineWidth = Math.max(0.5 * (r / 12), r * 0.06);
     for (let s = 0; s < 5; s++) {
       const a = (s / 5) * Math.PI * 2 + 0.3;
       ctx.beginPath();
@@ -60,10 +60,11 @@ function drawSakuraBlossom(
 }
 
 export function renderSakuraTheme(rc: ThemeRenderContext) {
-  const { ctx, width, height, fontSize, anchors, palette, seed, motifScale, colorVariation, motion, charAges, layer } = rc;
+  const { ctx, width, height, u, fontSize, anchors, palette, seed, motifScale, colorVariation, motion, charAges, layer } = rc;
   const prng = mulberry32(seed + 505);
   const maxCharIndex = anchors.reduce((m, a) => Math.max(m, a.charIndex), 1);
-  const baseLen = Math.max(14, fontSize * 0.68) * motifScale;
+  const fontU = fontSize / 160;
+  const baseLen = fontSize * 0.68 * motifScale;
 
   for (let i = 0; i < anchors.length; i++) {
     const a = anchors[i];
@@ -86,13 +87,13 @@ export function renderSakuraTheme(rc: ThemeRenderContext) {
     const wind = motion.getWindOffset(a.x / width, a.y / height, -0.03);
     const ex = a.x + Math.cos(angle) * len * branchP + wind.dx;
     const ey = a.y + Math.sin(angle) * len * branchP + wind.dy;
-    const mx = (a.x + ex) / 2 + Math.sin(angle) * 12;
-    const my = (a.y + ey) / 2 - Math.cos(angle) * 12;
+    const mx = (a.x + ex) / 2 + Math.sin(angle) * 12 * fontU;
+    const my = (a.y + ey) / 2 - Math.cos(angle) * 12 * fontU;
 
     // Slender twig
     ctx.save();
     ctx.strokeStyle = palette.secondary;
-    ctx.lineWidth = Math.max(1.6, fontSize * 0.016 * motifScale);
+    ctx.lineWidth = Math.max(0.9 * u, fontSize * 0.016 * motifScale);
     ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.moveTo(a.x, a.y);
@@ -119,6 +120,6 @@ export function renderSakuraTheme(rc: ThemeRenderContext) {
   if (layer === 'front' && motion.visitorVisible) {
     const vx = motion.visitorX * width;
     const vy = motion.visitorY * height;
-    drawSakuraBlossom(ctx, vx, vy, 14 * motifScale, motion.phase * Math.PI * 4, palette.primary, palette.bg, palette.text, 1);
+    drawSakuraBlossom(ctx, vx, vy, 14 * u * motifScale, motion.phase * Math.PI * 4, palette.primary, palette.bg, palette.text, 1);
   }
 }

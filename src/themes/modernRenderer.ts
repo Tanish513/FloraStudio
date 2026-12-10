@@ -2,9 +2,9 @@ import { ThemeRenderContext } from './naturalRenderer';
 import { mulberry32 } from '../engine/prng';
 
 export function renderModernTheme(rc: ThemeRenderContext) {
-  const { ctx, width, height, fontSize, anchors, palette, seed, motifScale, motion, charAges, layer } = rc;
+  const { ctx, width, height, u, fontSize, anchors, palette, seed, motifScale, colorVariation, motion, charAges, layer } = rc;
   const prng = mulberry32(seed + 202);
-  const total = Math.max(1, anchors.length);
+  const maxCharIndex = anchors.reduce((m, a) => Math.max(m, a.charIndex), 1);
 
   for (let i = 0; i < anchors.length; i++) {
     const a = anchors[i];
@@ -17,7 +17,7 @@ export function renderModernTheme(rc: ThemeRenderContext) {
     if (a.layer !== layer) continue;
 
     const age = charAges?.get(a.charIndex);
-    const growth = motion.getGrowth(i / total, itemSeed, age);
+    const growth = motion.getGrowth(a.charIndex / Math.max(1, maxCharIndex), itemSeed, age);
     if (growth <= 0.02) continue;
 
     const wind = motion.getWindOffset(a.x / width, a.y / height);
@@ -37,14 +37,14 @@ export function renderModernTheme(rc: ThemeRenderContext) {
       ctx.fill();
 
       ctx.strokeStyle = palette.bg;
-      ctx.lineWidth = 1.5;
+      ctx.lineWidth = Math.max(0.8 * u, size * 0.08);
       ctx.beginPath();
       ctx.arc(0, 0, size * 0.3 * growth, 0, Math.PI * 1.3);
       ctx.stroke();
     } else if (shapeKind === 1) {
       // Architectural Kinetic Arc
       ctx.strokeStyle = palette.secondary;
-      ctx.lineWidth = Math.max(2, size * 0.16);
+      ctx.lineWidth = Math.max(1.1 * u, size * 0.16);
       ctx.lineCap = 'round';
       ctx.globalAlpha = 0.85 * growth;
       ctx.beginPath();
@@ -63,7 +63,7 @@ export function renderModernTheme(rc: ThemeRenderContext) {
       // Swiss Geometric Crosshair / Diamond
       const s = size * 0.55 * growth;
       ctx.strokeStyle = palette.primary;
-      ctx.lineWidth = Math.max(1.8, size * 0.12);
+      ctx.lineWidth = Math.max(1.0 * u, size * 0.12);
       ctx.globalAlpha = 0.9 * growth;
       ctx.beginPath();
       ctx.moveTo(-s, 0);
@@ -75,14 +75,15 @@ export function renderModernTheme(rc: ThemeRenderContext) {
 
     ctx.restore();
   }
+  void colorVariation;
 
   // Modern floating light orb for 'visitor' preset
   if (layer === 'front' && motion.visitorVisible) {
     const vx = motion.visitorX * width;
     const vy = motion.visitorY * height;
-    const r = Math.max(16, fontSize * 0.11) * motifScale;
+    const r = fontSize * 0.11 * motifScale;
     ctx.save();
-    const grad = ctx.createRadialGradient(vx, vy, 2, vx, vy, r * 2.4);
+    const grad = ctx.createRadialGradient(vx, vy, 2 * u, vx, vy, r * 2.4);
     grad.addColorStop(0, palette.primary);
     grad.addColorStop(0.5, palette.secondary + '88');
     grad.addColorStop(1, 'transparent');

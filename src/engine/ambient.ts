@@ -26,6 +26,7 @@ export function sampleAmbientParticles(
   const prng = mulberry32(seed + 909);
   const particles: AmbientParticle[] = [];
   const tau = Math.PI * 2;
+  const u = height / 1000;
 
   for (let i = 0; i < count; i++) {
     const startX = prng();
@@ -36,7 +37,7 @@ export function sampleAmbientParticles(
     const wobbleAmp = 0.015 + prng() * 0.02;
     const wobblePhase = prng() * tau;
     const kind: 'petal' | 'pollen' = prng() > 0.45 ? 'petal' : 'pollen';
-    const size = kind === 'petal' ? 4 + prng() * 5 : 1.6 + prng() * 2.4;
+    const size = (kind === 'petal' ? 4 + prng() * 5 : 1.6 + prng() * 2.4) * u;
     const baseRot = prng() * tau;
 
     const nx = (((startX + vxCycles * phase * 0.25 * 4 + Math.sin(phase * tau + wobblePhase) * wobbleAmp) % 1) + 1) % 1;

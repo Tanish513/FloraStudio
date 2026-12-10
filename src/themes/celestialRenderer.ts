@@ -29,22 +29,23 @@ function drawStar(
 }
 
 export function renderCelestialTheme(rc: ThemeRenderContext) {
-  const { ctx, width, height, fontSize, anchors, palette, seed, motifScale, motion, charAges, layer } = rc;
+  const { ctx, width, height, u, fontSize, anchors, palette, seed, motifScale, motion, charAges, layer } = rc;
   const prng = mulberry32(seed + 606);
-  const total = Math.max(1, anchors.length);
+  const maxCharIndex = anchors.reduce((m, a) => Math.max(m, a.charIndex), 1);
+  const fontU = fontSize / 160;
 
   for (let i = 0; i < anchors.length; i++) {
     const a = anchors[i];
     const itemSeed = prng();
     const angle = Math.atan2(a.ny, a.nx) + (prng() - 0.5) * 1.1;
-    const dist = (22 + prng() * 58) * (fontSize / 160) * motifScale;
-    const size = (7 + prng() * 14) * (fontSize / 160) * motifScale;
+    const dist = (22 + prng() * 58) * fontU * motifScale;
+    const size = (7 + prng() * 14) * fontU * motifScale;
     const isMoon = prng() > 0.78;
 
     if (a.layer !== layer) continue;
 
     const age = charAges?.get(a.charIndex);
-    const growth = motion.getGrowth(i / total, itemSeed, age);
+    const growth = motion.getGrowth(a.charIndex / Math.max(1, maxCharIndex), itemSeed, age);
     if (growth <= 0.02) continue;
 
     const wind = motion.getWindOffset(a.x / width, a.y / height);
@@ -55,8 +56,8 @@ export function renderCelestialTheme(rc: ThemeRenderContext) {
     ctx.save();
     ctx.strokeStyle = palette.secondary;
     ctx.globalAlpha = 0.45 * growth;
-    ctx.lineWidth = Math.max(1, fontSize * 0.008 * motifScale);
-    ctx.setLineDash([3, 4]);
+    ctx.lineWidth = Math.max(0.7 * u, fontSize * 0.008 * motifScale);
+    ctx.setLineDash([3 * u, 4 * u]);
     ctx.beginPath();
     ctx.moveTo(a.x, a.y);
     ctx.lineTo(ex, ey);
@@ -88,7 +89,7 @@ export function renderCelestialTheme(rc: ThemeRenderContext) {
       ctx,
       motion.visitorX * width,
       motion.visitorY * height,
-      16 * motifScale,
+      16 * u * motifScale,
       8,
       palette.primary,
       motion.phase * Math.PI * 2

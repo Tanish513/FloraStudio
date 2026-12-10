@@ -180,6 +180,7 @@ export function renderScene(
   } = config;
 
   const caches = getTargetCaches(ctx.canvas);
+  const u = height / 1000;
 
   // 1. Background (cached per render target)
   const wInt = Math.max(1, Math.round(width));
@@ -211,13 +212,14 @@ export function renderScene(
   );
 
   // 3. Motion
-  const motion = evaluateMotion(config.motion, phase, isInteractiveTypeMode, config.intensity, seed, opts.pointer);
+  const motion = evaluateMotion(config.motion, phase, isInteractiveTypeMode, config.intensity, seed, opts.pointer, u);
 
   const drawLayer = (targetCtx: CanvasRenderingContext2D, layer: 'back' | 'front') => {
     const rc: ThemeRenderContext = {
       ctx: targetCtx,
       width,
       height,
+      u,
       fontSize: layout.fontSize,
       anchors: layout.anchors,
       palette,
@@ -288,7 +290,7 @@ export function renderScene(
 
       // Soft contact shadow reusing the downsampled layer (zero extra blur pass)
       ctx.globalAlpha = 0.12;
-      ctx.drawImage(caches.dofBlurCanvas, 2, 4, width, height);
+      ctx.drawImage(caches.dofBlurCanvas, 2 * u, 4 * u, width, height);
 
       // Soft DOF back layer
       ctx.globalAlpha = 0.85;
@@ -396,6 +398,9 @@ export function renderScene(
     const tile = getGrainTile();
     const pattern = ctx.createPattern(tile, 'repeat');
     if (pattern) {
+      if (typeof DOMMatrix !== 'undefined' && typeof pattern.setTransform === 'function') {
+        pattern.setTransform(new DOMMatrix().scale(u, u));
+      }
       ctx.globalCompositeOperation = 'soft-light';
       ctx.globalAlpha = effGrain * 0.22;
       ctx.fillStyle = pattern;

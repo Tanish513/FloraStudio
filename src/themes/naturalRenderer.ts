@@ -7,6 +7,7 @@ export interface ThemeRenderContext {
   ctx: CanvasRenderingContext2D;
   width: number;
   height: number;
+  u: number;
   fontSize: number;
   anchors: GlyphAnchor[];
   palette: Palette;
@@ -95,7 +96,7 @@ function drawLayeredRose(
   // Delicate background-colored petal line-art (spiral + cupped outer petal arcs)
   if (unfurl > 0.2) {
     ctx.strokeStyle = palette.bg;
-    ctx.lineWidth = Math.max(1.1, r * 0.068);
+    ctx.lineWidth = Math.max(0.7 * (r / 15), r * 0.068);
     ctx.lineCap = 'round';
 
     // Inner continuous rose spiral
@@ -163,7 +164,7 @@ function drawPointedLeaf(
 
   // Crisp center vein cut in background color
   ctx.strokeStyle = palette.bg;
-  ctx.lineWidth = Math.max(0.9, len * 0.055);
+  ctx.lineWidth = Math.max(0.6 * (len / 14), len * 0.055);
   ctx.lineCap = 'round';
   ctx.beginPath();
   ctx.moveTo(len * 0.12, 0);
@@ -229,9 +230,10 @@ export function drawButterfly(
 }
 
 export function renderNaturalTheme(rc: ThemeRenderContext) {
-  const { ctx, width, height, fontSize, anchors, palette, seed, motifScale, colorVariation, motion, charAges, layer } = rc;
+  const { ctx, width, height, u, fontSize, anchors, palette, seed, motifScale, colorVariation, motion, charAges, layer } = rc;
   const prng = mulberry32(seed + 101);
-  const baseVineLen = Math.max(16, fontSize * 0.78) * motifScale;
+  const fontU = fontSize / 160;
+  const baseVineLen = fontSize * 0.78 * motifScale;
   const maxCharIndex = anchors.reduce((m, a) => Math.max(m, a.charIndex), 1);
 
   for (let i = 0; i < anchors.length; i++) {
@@ -292,7 +294,7 @@ export function renderNaturalTheme(rc: ThemeRenderContext) {
     ctx.strokeStyle = palette.secondary;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    const baseStroke = Math.max(1.1, fontSize * 0.022 * motifScale);
+    const baseStroke = Math.max(0.9 * u, fontSize * 0.022 * motifScale);
     const segs = 3;
     const subSteps = 4;
 
@@ -315,7 +317,7 @@ export function renderNaturalTheme(rc: ThemeRenderContext) {
     if (stemP > 0.35) {
       const thPt = cubicPoint(p0, p1, p2, p3, 0.32);
       const thAng = cubicAngle(p0, p1, p2, p3, 0.32);
-      drawThorn(ctx, thPt.x, thPt.y, thAng + Math.PI * 0.5, 4.5 * motifScale * leafP, palette.secondary);
+      drawThorn(ctx, thPt.x, thPt.y, thAng + Math.PI * 0.5, 4.5 * fontU * motifScale * leafP, palette.secondary);
     }
 
     // Paired pointed leaves along stem
@@ -350,9 +352,9 @@ export function renderNaturalTheme(rc: ThemeRenderContext) {
     } else if (hasTendril && stemP > 0.75) {
       const tendrilP = clamp((stemP - 0.75) / 0.25, 0, 1);
       ctx.strokeStyle = palette.secondary;
-      ctx.lineWidth = Math.max(1.4, fontSize * 0.012 * motifScale);
+      ctx.lineWidth = Math.max(0.8 * u, fontSize * 0.012 * motifScale);
       ctx.beginPath();
-      const curlR = 6.5 * motifScale * tendrilP;
+      const curlR = 6.5 * fontU * motifScale * tendrilP;
       ctx.arc(
         tipPt.x + Math.cos(tipAngle) * curlR,
         tipPt.y + Math.sin(tipAngle) * curlR,
@@ -373,7 +375,7 @@ export function renderNaturalTheme(rc: ThemeRenderContext) {
       motion.visitorX * width,
       motion.visitorY * height,
       motion.phase,
-      Math.max(18, fontSize * 0.14) * motifScale,
+      fontSize * 0.14 * motifScale,
       palette
     );
   }
