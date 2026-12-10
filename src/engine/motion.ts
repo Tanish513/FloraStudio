@@ -1,5 +1,12 @@
 import { MotionPresetId } from '../types';
-import { clamp, loopNoise, smoothstep } from './prng';
+import { clamp, lerp, loopNoise, smoothstep } from './prng';
+
+export interface MotionPointerInput {
+  x: number;
+  y: number;
+  active: boolean;
+  weight?: number;
+}
 
 export interface MotionFrame {
   /** Normalized loop phase in [0, 1) */
@@ -28,8 +35,9 @@ export function evaluateMotion(
   isInteractiveTypeMode = false,
   intensity = 0.7,
   seed = 1337,
-  pointer?: { x: number; y: number; active: boolean },
-  u = 1.08
+  pointer?: MotionPointerInput,
+  u = 1.08,
+  introProgress = 1
 ): MotionFrame {
   const tau = Math.PI * 2;
   const sin1 = Math.sin(phase * tau);
@@ -39,65 +47,83 @@ export function evaluateMotion(
   const baseSwayX = sin1 * 0.05 * Math.max(0.2, amp);
   const baseSwayY = cos1 * 0.035 * Math.max(0.2, amp);
 
-  const lightX = Math.cos(phase * tau) * 0.7;
-  const lightY = Math.sin(phase * tau) * 0.45 - 0.2;
+  const pWeight = pointer?.active ? (pointer.weight ?? 1) : 0;
+  const loopLightX = Math.cos(phase * tau) * 0.7;
+  const loopLightY = Math.sin(phase * tau) * 0.45 - 0.2;
+  const lightX = pointer ? lerp(loopLightX, pointer.x - 0.5, pWeight) : loopLightX;
+  const lightY = pointer ? lerp(loopLightY, pointer.y - 0.5, pWeight) : loopLightY;
 
   const visitorVisible = preset === 'visitor';
   const visitorX = 0.5 + 0.36 * Math.sin(phase * tau);
   const visitorY = 0.48 + 0.18 * Math.sin(phase * tau * 2);
 
   const getGrowth = (normIndex: number, itemSeed: number, interactiveAge?: number): number => {
+    let base = 1;
     if (isInteractiveTypeMode && interactiveAge !== undefined) {
-      return smoothstep(0, 0.75, interactiveAge);
+      base = smoothstep(0, 0.75, interactiveAge);
+    } else {
+      switch (preset) {
+        case 'calm': {
+          const mod = 0.04 * intensity;
+          base = 1 - mod + mod * Math.sin(phase * tau + itemSeed * tau);
+          break;
+        }
+        case 'breathe': {
+          const mod = 0.12 * intensity;
+          base = 1 - mod + mod * Math.sin(phase * tau + itemSeed * tau);
+          break;
+        }
+        case 'growWither': {
+          const stagger = normIndex * 0.15;
+          const p = (phase - stagger + 1) % 1;
+          if (p < 0.42) base = smoothstep(0.02, 0.42, p);
+          else if (p < 0.58) base = 1;
+          else if (p < 0.94) base = 1 - smoothstep(0.58, 0.94, p);
+          else base = 0;
+          break;
+        }
+        case 'typed': {
+          const revealEnd = 0.7;
+          if (phase < revealEnd) {
+            const local = (phase / revealEnd - normIndex * 0.85) / 0.18;
+            base = clamp(smoothstep(0, 1, local), 0, 1);
+          } else {
+            base = 1 - smoothstep(0.78, 0.96, phase);
+          }
+          break;
+        }
+        case 'gust': {
+          const mod = 0.11 * intensity;
+          base = 1 - mod + mod * Math.sin(phase * tau + normIndex * 3);
+          break;
+        }
+        case 'reach': {
+          const mod = 0.14 * intensity;
+          base = 1 - mod + mod * Math.sin(phase * tau + itemSeed * 4);
+          break;
+        }
+        case 'scatter': {
+          const localPhase = (phase + itemSeed) % 1;
+          base = Math.sin(localPhase * Math.PI);
+          break;
+        }
+        case 'visitor': {
+          const mod = 0.1 * intensity;
+          base = 1 - mod + mod * Math.sin(phase * tau + itemSeed * tau);
+          break;
+        }
+      }
     }
 
-    switch (preset) {
-      case 'calm': {
-        const mod = 0.04 * intensity;
-        return 1 - mod + mod * Math.sin(phase * tau + itemSeed * tau);
-      }
-      case 'breathe': {
-        const mod = 0.12 * intensity;
-        return 1 - mod + mod * Math.sin(phase * tau + itemSeed * tau);
-      }
-      case 'growWither': {
-        const stagger = normIndex * 0.15;
-        const p = (phase - stagger + 1) % 1;
-        if (p < 0.42) return smoothstep(0.02, 0.42, p);
-        if (p < 0.58) return 1;
-        if (p < 0.94) return 1 - smoothstep(0.58, 0.94, p);
-        return 0;
-      }
-      case 'typed': {
-        const revealEnd = 0.7;
-        if (phase < revealEnd) {
-          const local = (phase / revealEnd - normIndex * 0.85) / 0.18;
-          return clamp(smoothstep(0, 1, local), 0, 1);
-        }
-        return 1 - smoothstep(0.78, 0.96, phase);
-      }
-      case 'gust': {
-        const mod = 0.11 * intensity;
-        return 1 - mod + mod * Math.sin(phase * tau + normIndex * 3);
-      }
-      case 'reach': {
-        const mod = 0.14 * intensity;
-        return 1 - mod + mod * Math.sin(phase * tau + itemSeed * 4);
-      }
-      case 'scatter': {
-        const localPhase = (phase + itemSeed) % 1;
-        return Math.sin(localPhase * Math.PI);
-      }
-      case 'visitor': {
-        const mod = 0.1 * intensity;
-        return 1 - mod + mod * Math.sin(phase * tau + itemSeed * tau);
-      }
+    if (introProgress < 1) {
+      const introWindow = smoothstep(normIndex * 0.45, Math.min(1, normIndex * 0.45 + 0.55), introProgress);
+      return base * introWindow;
     }
+    return base;
   };
 
   const getWindOffset = (normX: number, normY: number, phaseOffset = 0): { dx: number; dy: number } => {
     const p = ((phase + phaseOffset) % 1 + 1) % 1;
-    // Two-octave seamless periodic noise wind
     const n1x = loopNoise(normX * 2.0, normY * 2.0, p, seed + 11);
     const n2x = loopNoise(normX * 0.8, normY * 0.8, p, seed + 23);
     const n1y = loopNoise(normX * 2.0 + 4.3, normY * 2.0 + 1.7, p, seed + 37);
@@ -107,7 +133,6 @@ export function evaluateMotion(
     const noiseDy = (n1y * 0.65 + n2y * 0.35) * 5.5 * u * amp;
 
     if (preset === 'gust') {
-      // Sweeping wind wave from -0.5 to 1.5 with smooth edge envelope so phase 0 and 1 match identically
       const waveCenter = p * 2.0 - 0.5;
       const dist = normX - waveCenter;
       const envelope = smoothstep(0, 0.06, p) * (1 - smoothstep(0.94, 1.0, p));
@@ -118,20 +143,22 @@ export function evaluateMotion(
       };
     }
     if (preset === 'reach') {
-      const lx = pointer?.active ? pointer.x - 0.5 : Math.cos(p * tau) * 0.7;
-      const ly = pointer?.active ? pointer.y - 0.5 : Math.sin(p * tau) * 0.45 - 0.2;
+      const baseLx = Math.cos(p * tau) * 0.7;
+      const baseLy = Math.sin(p * tau) * 0.45 - 0.2;
+      const lx = pointer ? lerp(baseLx, pointer.x - 0.5, pWeight) : baseLx;
+      const ly = pointer ? lerp(baseLy, pointer.y - 0.5, pWeight) : baseLy;
       const dx = (lx - (normX - 0.5)) * 22 * u * Math.max(0.25, intensity) + noiseDx * 0.6;
       const dy = (ly - (normY - 0.5)) * 22 * u * Math.max(0.25, intensity) + noiseDy * 0.6;
       return { dx, dy };
     }
     let dx = noiseDx;
     let dy = noiseDy;
-    if (pointer?.active) {
+    if (pointer && pWeight > 0.005) {
       const pdx = normX - pointer.x;
       const pdy = normY - pointer.y;
       const dist = Math.hypot(pdx, pdy);
       if (dist < 0.25 && dist > 1e-4) {
-        const push = (1 - dist / 0.25) * 24 * u;
+        const push = (1 - dist / 0.25) * 24 * u * pWeight;
         dx += (pdx / dist) * push;
         dy += (pdy / dist) * push;
       }
@@ -151,5 +178,29 @@ export function evaluateMotion(
     visitorVisible,
     getGrowth,
     getWindOffset,
+  };
+}
+
+export function blendMotionFrames(a: MotionFrame, b: MotionFrame, weight: number): MotionFrame {
+  const w = smoothstep(0, 1, weight);
+  if (w <= 0.001) return a;
+  if (w >= 0.999) return b;
+  return {
+    phase: b.phase,
+    intensity: lerp(a.intensity, b.intensity, w),
+    swayX: lerp(a.swayX, b.swayX, w),
+    swayY: lerp(a.swayY, b.swayY, w),
+    lightX: lerp(a.lightX, b.lightX, w),
+    lightY: lerp(a.lightY, b.lightY, w),
+    visitorX: lerp(a.visitorX, b.visitorX, w),
+    visitorY: lerp(a.visitorY, b.visitorY, w),
+    visitorVisible: w > 0.5 ? b.visitorVisible : a.visitorVisible,
+    getGrowth: (normIndex, itemSeed, interactiveAge) =>
+      lerp(a.getGrowth(normIndex, itemSeed, interactiveAge), b.getGrowth(normIndex, itemSeed, interactiveAge), w),
+    getWindOffset: (normX, normY, phaseOffset) => {
+      const wa = a.getWindOffset(normX, normY, phaseOffset);
+      const wb = b.getWindOffset(normX, normY, phaseOffset);
+      return { dx: lerp(wa.dx, wb.dx, w), dy: lerp(wa.dy, wb.dy, w) };
+    },
   };
 }

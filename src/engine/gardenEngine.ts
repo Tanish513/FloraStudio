@@ -1,6 +1,6 @@
-import { RenderConfig } from '../types';
+import { MotionPresetId, RenderConfig } from '../types';
 import { computeTextLayoutAndAnchors } from './glyphAnchors';
-import { evaluateMotion } from './motion';
+import { blendMotionFrames, evaluateMotion, MotionPointerInput } from './motion';
 import { renderAmbientParticles } from './ambient';
 import { mulberry32 } from './prng';
 import { renderNaturalTheme, ThemeRenderContext } from '../themes/naturalRenderer';
@@ -19,7 +19,9 @@ export interface RenderOptions {
   showCursor?: boolean;
   cursorBlinkOn?: boolean;
   fontReadyKey?: string;
-  pointer?: { x: number; y: number; active: boolean };
+  pointer?: MotionPointerInput;
+  introProgress?: number;
+  prevMotion?: { preset: MotionPresetId; blend: number };
   /** Governor overrides (ignored when undefined, e.g. exports always run at max) */
   dofScale?: number;
   ambientScale?: number;
@@ -211,8 +213,34 @@ export function renderScene(
     growthBias
   );
 
-  // 3. Motion
-  const motion = evaluateMotion(config.motion, phase, isInteractiveTypeMode, config.intensity, seed, opts.pointer, u);
+  // 3. Motion (with optional intro grow-in and smooth preset crossfade)
+  const introP = opts.introProgress ?? 1;
+  const curMotion = evaluateMotion(
+    config.motion,
+    phase,
+    isInteractiveTypeMode,
+    config.intensity,
+    seed,
+    opts.pointer,
+    u,
+    introP
+  );
+  const motion = opts.prevMotion
+    ? blendMotionFrames(
+        evaluateMotion(
+          opts.prevMotion.preset,
+          phase,
+          isInteractiveTypeMode,
+          config.intensity,
+          seed,
+          opts.pointer,
+          u,
+          introP
+        ),
+        curMotion,
+        opts.prevMotion.blend
+      )
+    : curMotion;
 
   const drawLayer = (targetCtx: CanvasRenderingContext2D, layer: 'back' | 'front') => {
     const rc: ThemeRenderContext = {

@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ASPECT_RATIOS, MOTION_PRESETS } from '../constants/presets';
-import { renderScene } from '../engine/gardenEngine';
 import { QualityGovernor } from '../engine/governor';
+import { PointerSpring } from '../engine/pointerSpring';
+import { SceneTransitionController } from '../engine/transitions';
 import { AppMode, RenderConfig } from '../types';
 
 interface CanvasStageProps {
@@ -38,11 +39,6 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   const [showPerfHud, setShowPerfHud] = useState(false);
   const [perfStats, setPerfStats] = useState({ ms: 0, anchors: 0 });
 
-  // Reset phase cleanly when motion preset changes
-  useEffect(() => {
-    phaseRef.current = 0;
-  }, [config.motion]);
-
   // Dev-only Alt+P shortcut for perf HUD
   useEffect(() => {
     if (!import.meta.env.DEV) return;
@@ -64,12 +60,30 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     let frameSum = 0;
     let frameCount = 0;
     let lastAnchorCount = 0;
+    let sceneElapsedSec = 0;
+    let activeSceneIdx = 0;
     const governor = new QualityGovernor();
+    const pointerSpring = new PointerSpring();
+    const transitioner = new SceneTransitionController();
 
+    const onPointerMove = (e: PointerEvent) => {
+      lastPointerActivity = performance.now();
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        const nx = (e.clientX - rect.left) / rect.width;
+        const ny = (e.clientY - rect.top) / rect.height;
+        const inside = nx >= 0 && nx <= 1 && ny >= 0 && ny <= 1;
+        pointerSpring.setTarget(nx, ny, inside);
+      }
+    };
+    const onPointerLeave = () => pointerSpring.setTarget(0.5, 0.5, false);
     const onActivity = () => {
       lastPointerActivity = performance.now();
     };
-    window.addEventListener('pointermove', onActivity, { passive: true });
+    window.addEventListener('pointermove', onPointerMove, { passive: true });
+    window.addEventListener('pointerleave', onPointerLeave);
     window.addEventListener('keydown', onActivity, { passive: true });
 
     const startLoop = () => {
@@ -131,6 +145,24 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         phaseRef.current = (phaseRef.current + dt / effectiveDuration) % 1;
       }
 
+      // Optional Scenes playlist cycling in Studio preview
+      let renderCfg = cfg;
+      if (cfg.scenesEnabled && cfg.scenes.length > 0 && !paused) {
+        sceneElapsedSec += dt;
+        if (sceneElapsedSec >= Math.max(5, cfg.sceneIntervalSec)) {
+          sceneElapsedSec = 0;
+          activeSceneIdx = cfg.sceneShuffle
+            ? (activeSceneIdx + 1 + Math.floor(Math.sin(now) * 100 + 100) % cfg.scenes.length) % cfg.scenes.length
+            : (activeSceneIdx + 1) % cfg.scenes.length;
+        }
+        const sc = cfg.scenes[activeSceneIdx % cfg.scenes.length];
+        if (sc) {
+          renderCfg = { ...cfg, text: sc.text, style: sc.style, palette: sc.palette, motion: sc.motion };
+        }
+      }
+
+      const smoothedPointer = cfg.interactive && curMode === 'studio' ? pointerSpring.step(dt) : undefined;
+
       if (curMode === 'type' && !paused) {
         for (const [idx, age] of charAgesRef.current.entries()) {
           if (age < 1.2) {
@@ -178,7 +210,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
           const blinkOn = Math.floor(now / 530) % 2 === 0;
 
-          lastAnchorCount = renderScene(ctx, cfg, {
+          lastAnchorCount = transitioner.stepAndRender(ctx, renderCfg, dt, {
             width: logicalW,
             height: logicalH,
             phase: phaseRef.current,
@@ -187,6 +219,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
             showCursor: curMode === 'type',
             cursorBlinkOn: blinkOn,
             fontReadyKey: fontKeyRef.current,
+            pointer: smoothedPointer,
             dofScale: gov.dofScale,
             ambientScale: gov.ambientScale,
             ambientCap: gov.ambientCap,
@@ -211,7 +244,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     startLoop();
     return () => {
       document.removeEventListener('visibilitychange', onVisibilityChange);
-      window.removeEventListener('pointermove', onActivity);
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerleave', onPointerLeave);
       window.removeEventListener('keydown', onActivity);
       stopLoop();
     };

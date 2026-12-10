@@ -46,6 +46,13 @@ interface StudioSidebarProps {
   onChangeVignette: (v: number) => void;
   onChangeQualityMode: (q: QualityMode) => void;
   onChangeIdlePause: (mins: number) => void;
+  onChangeIntroEnabled: (v: boolean) => void;
+  onChangeScenesEnabled: (v: boolean) => void;
+  onChangeSceneInterval: (sec: number) => void;
+  onChangeSceneShuffle: (v: boolean) => void;
+  onChangeSceneTimeOfDay: (v: boolean) => void;
+  onAddScene: () => void;
+  onRemoveScene: (id: string) => void;
   onChangeBgGradient: (grad: RenderConfig['bgGradient']) => void;
   onChangePalette: (palette: Palette) => void;
   onChangeFont: (family: string) => void;
@@ -107,6 +114,13 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
   onChangeVignette,
   onChangeQualityMode,
   onChangeIdlePause,
+  onChangeIntroEnabled,
+  onChangeScenesEnabled,
+  onChangeSceneInterval,
+  onChangeSceneShuffle,
+  onChangeSceneTimeOfDay,
+  onAddScene,
+  onRemoveScene,
   onChangeBgGradient,
   onChangePalette,
   onChangeFont,
@@ -688,6 +702,112 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
             </select>
           </label>
         </div>
+        <label style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#e5e7eb', cursor: 'pointer', marginTop: '2px' }}>
+          <input
+            type="checkbox"
+            checked={config.introEnabled}
+            onChange={(e) => onChangeIntroEnabled(e.target.checked)}
+          />
+          Intro Grow-In Animation
+        </label>
+      </div>
+
+      {/* Scenes Playlist */}
+      <div
+        style={{
+          background: '#14151a',
+          borderRadius: '12px',
+          padding: '12px',
+          border: '1px solid rgba(255,255,255,0.08)',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '8px',
+          fontSize: '11px',
+        }}
+      >
+        <div style={{ ...sectionLabel, marginBottom: 0 }}>
+          <span>Scenes ({config.scenes.length}/8)</span>
+          <button
+            type="button"
+            className="pill-btn"
+            onClick={onAddScene}
+            disabled={config.scenes.length >= 8}
+            style={{ padding: '3px 9px', minHeight: '24px', fontSize: '10px', background: '#23262f', color: '#fff' }}
+          >
+            + Add Current
+          </button>
+        </div>
+
+        {config.scenes.length > 0 && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+            {config.scenes.map((sc) => (
+              <div
+                key={sc.id}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  background: '#0c0c0e',
+                  padding: '5px 8px',
+                  borderRadius: '6px',
+                }}
+              >
+                <span className="mono" style={{ fontSize: '11px' }}>
+                  {sc.name} · {sc.style}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onRemoveScene(sc.id)}
+                  style={{ background: 'none', border: 'none', color: '#f87171', cursor: 'pointer', padding: 0 }}
+                  aria-label={`Remove scene ${sc.name}`}
+                >
+                  <Trash2 size={12} />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+          <label style={{ display: 'flex', alignItems: 'center', gap: '5px', color: '#e5e7eb', cursor: 'pointer' }}>
+            <input
+              type="checkbox"
+              checked={config.scenesEnabled}
+              onChange={(e) => onChangeScenesEnabled(e.target.checked)}
+            />
+            Cycle Playlist
+          </label>
+          <label style={{ display: 'flex', alignItems: 'center', gap: '5px', color: '#e5e7eb', cursor: 'pointer' }}>
+            <input
+              type="checkbox"
+              checked={config.sceneShuffle}
+              onChange={(e) => onChangeSceneShuffle(e.target.checked)}
+            />
+            Shuffle
+          </label>
+          <label style={{ display: 'flex', alignItems: 'center', gap: '5px', color: '#e5e7eb', cursor: 'pointer' }}>
+            <input
+              type="checkbox"
+              checked={config.sceneTimeOfDay}
+              onChange={(e) => onChangeSceneTimeOfDay(e.target.checked)}
+            />
+            Time-of-Day
+          </label>
+        </div>
+
+        {config.scenesEnabled && (
+          <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', color: '#b4bac5' }}>
+            Scene Interval ({config.sceneIntervalSec}s)
+            <input
+              type="range"
+              min={10}
+              max={180}
+              step={5}
+              value={config.sceneIntervalSec}
+              onChange={(e) => onChangeSceneInterval(parseInt(e.target.value, 10))}
+            />
+          </label>
+        )}
       </div>
 
       {/* Motion Presets (2-column grid matching Type Garden Poster UI) */}

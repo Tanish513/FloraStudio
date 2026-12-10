@@ -63,6 +63,15 @@ export interface FontOption {
 
 export type TextAlign = 'left' | 'center' | 'right';
 
+export interface SceneItem {
+  id: string;
+  name: string;
+  text: string;
+  style: ThemeStyleId;
+  palette: Palette;
+  motion: MotionPresetId;
+}
+
 export interface RenderConfig {
   text: string;
   style: ThemeStyleId;
@@ -78,7 +87,13 @@ export interface RenderConfig {
   maxFps: 30 | 60;
   qualityMode: QualityMode;
   idlePauseMinutes: number; // 0 = off, >0 = pause when idle in calm mode
+  introEnabled: boolean;
   interactive: boolean;
+  scenesEnabled: boolean;
+  sceneIntervalSec: number;
+  sceneShuffle: boolean;
+  sceneTimeOfDay: boolean;
+  scenes: SceneItem[];
   bgGradient: {
     enabled: boolean;
     color2: string;

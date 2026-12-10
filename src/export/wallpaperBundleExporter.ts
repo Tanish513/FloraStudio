@@ -160,6 +160,19 @@ export async function exportLiveWallpaperBundle(
       value: config.ambient ? config.ambientAmount : 0,
       text: 'Ambient Petals',
     },
+    sceneIntervalSec: {
+      type: 'slider',
+      min: 10,
+      max: 180,
+      step: 5,
+      value: config.sceneIntervalSec,
+      text: 'Scene Interval (s)',
+    },
+    sceneShuffle: {
+      type: 'checkbox',
+      value: config.sceneShuffle,
+      text: 'Shuffle Scenes',
+    },
   };
 
   const wallpaperEngineProject = {

@@ -3,7 +3,8 @@ import { MOTION_PRESETS, PALETTES } from '../../constants/presets';
 import { evaluateMotion } from '../motion';
 import { loopNoise } from '../prng';
 import { sampleAmbientParticles } from '../ambient';
-import { contrastRatio } from '../color';
+import { contrastRatio, lerpPaletteOklab } from '../color';
+import { PointerSpring } from '../pointerSpring';
 
 describe('Loop Periodicity & Contrast Acceptance Checks', () => {
   const eps = 1e-6;
@@ -68,5 +69,28 @@ describe('Loop Periodicity & Contrast Acceptance Checks', () => {
     for (const pal of PALETTES) {
       expect(contrastRatio(pal.text, pal.bg)).toBeGreaterThanOrEqual(4.5);
     }
+  });
+
+  it('PointerSpring prevents instant jump when pointer activates', () => {
+    const spring = new PointerSpring();
+    // Idle frame before pointer enters
+    spring.step(1 / 60);
+    const mBefore = evaluateMotion('breathe', 0.25, false, 0.7, 1337, spring.step(1 / 60), 1.08);
+    const wBefore = mBefore.getWindOffset(0.35, 0.5);
+
+    // Pointer suddenly enters near (0.35, 0.5)
+    spring.setTarget(0.32, 0.5, true);
+    const pFirst = spring.step(1 / 60);
+    const mAfter = evaluateMotion('breathe', 0.25, false, 0.7, 1337, pFirst, 1.08);
+    const wAfter = mAfter.getWindOffset(0.35, 0.5);
+
+    const jumpPx = Math.hypot(wAfter.dx - wBefore.dx, wAfter.dy - wBefore.dy);
+    expect(jumpPx).toBeLessThan(3.0); // was ~24px before spring smoothing
+  });
+
+  it('OKLab palette interpolation produces valid midpoints with no flash', () => {
+    const mid = lerpPaletteOklab(PALETTES[0], PALETTES[1], 0.5);
+    expect(mid.bg).toMatch(/^#[0-9a-f]{6}$/);
+    expect(mid.primary).toMatch(/^#[0-9a-f]{6}$/);
   });
 });

@@ -5,6 +5,8 @@ import { CanvasStage } from './components/CanvasStage';
 import { StudioSidebar } from './components/StudioSidebar';
 import { renderScene, exportPngSnapshot } from './engine/gardenEngine';
 import { ensureFontLoaded, getFontKey } from './engine/fontLoader';
+import { SceneTransitionController } from './engine/transitions';
+import { PointerSpring } from './engine/pointerSpring';
 import { clearAnchorCache } from './engine/glyphAnchors';
 import { exportLoopVideo, exportPngFramesZip } from './export/videoExporter';
 import { exportApngLoop } from './export/apngExporter';
@@ -19,6 +21,7 @@ import {
   Palette,
   QualityMode,
   RenderConfig,
+  SceneItem,
   TextAlign,
   ThemeStyleId,
 } from './types';
@@ -79,7 +82,13 @@ export function App() {
     maxFps: 60,
     qualityMode: 'auto',
     idlePauseMinutes: 0,
+    introEnabled: false,
     interactive: true,
+    scenesEnabled: false,
+    sceneIntervalSec: 30,
+    sceneShuffle: false,
+    sceneTimeOfDay: false,
+    scenes: [],
     bgGradient: { enabled: false, color2: '#1a1a2e', angle: 135 },
     palette: loadSavedCustomPalette() ?? PALETTES[0],
     fontFamily: BUILT_IN_FONTS[0].family,
@@ -112,6 +121,8 @@ export function App() {
   useEffect(() => {
     (window as unknown as Record<string, unknown>).__FLORA_TEST_API__ = {
       renderScene,
+      SceneTransitionController,
+      PointerSpring,
       getConfig: () => config,
       setConfig: (patch: Partial<RenderConfig>) => setConfig((c) => ({ ...c, ...patch })),
     };
@@ -136,6 +147,8 @@ export function App() {
   useEffect(() => {
     (window as unknown as Record<string, unknown>).__FLORA_TEST_API__ = {
       renderScene,
+      SceneTransitionController,
+      PointerSpring,
       getConfig: () => config,
       setConfig: (patch: Partial<RenderConfig>) => setConfig((c) => ({ ...c, ...patch })),
     };
@@ -152,6 +165,8 @@ export function App() {
   useEffect(() => {
     (window as unknown as Record<string, unknown>).__FLORA_TEST_API__ = {
       renderScene,
+      SceneTransitionController,
+      PointerSpring,
       getConfig: () => config,
       setConfig: (patch: Partial<RenderConfig>) => setConfig((c) => ({ ...c, ...patch })),
     };
@@ -297,11 +312,32 @@ export function App() {
     });
   };
 
+  const handleAddScene = () => {
+    setConfig((c) => {
+      if (c.scenes.length >= 8) return c;
+      const item: SceneItem = {
+        id: `scene-${Date.now()}`,
+        name: c.text.slice(0, 14) || `Scene ${c.scenes.length + 1}`,
+        text: c.text,
+        style: c.style,
+        palette: c.palette,
+        motion: c.motion,
+      };
+      return { ...c, scenes: [...c.scenes, item] };
+    });
+  };
+
+  const handleRemoveScene = (id: string) => {
+    setConfig((c) => ({ ...c, scenes: c.scenes.filter((s) => s.id !== id) }));
+  };
+
   const handleExportHtmlBundle = () => {
     const activeFont = fonts.find((f) => f.family === config.fontFamily);
     runExport(async () => {
+      // Default introEnabled=true in live wallpaper unless user explicitly disabled
+      const exportCfg: RenderConfig = { ...config, introEnabled: true };
       await exportLiveWallpaperBundle(
-        config,
+        exportCfg,
         (pct, label) => {
           setExportStatus({ active: true, pct, label });
         },
@@ -412,6 +448,13 @@ export function App() {
           onChangeVignette={(vignette: number) => setConfig((c) => ({ ...c, vignette }))}
           onChangeQualityMode={(qualityMode: QualityMode) => setConfig((c) => ({ ...c, qualityMode }))}
           onChangeIdlePause={(idlePauseMinutes: number) => setConfig((c) => ({ ...c, idlePauseMinutes }))}
+          onChangeIntroEnabled={(introEnabled: boolean) => setConfig((c) => ({ ...c, introEnabled }))}
+          onChangeScenesEnabled={(scenesEnabled: boolean) => setConfig((c) => ({ ...c, scenesEnabled }))}
+          onChangeSceneInterval={(sceneIntervalSec: number) => setConfig((c) => ({ ...c, sceneIntervalSec }))}
+          onChangeSceneShuffle={(sceneShuffle: boolean) => setConfig((c) => ({ ...c, sceneShuffle }))}
+          onChangeSceneTimeOfDay={(sceneTimeOfDay: boolean) => setConfig((c) => ({ ...c, sceneTimeOfDay }))}
+          onAddScene={handleAddScene}
+          onRemoveScene={handleRemoveScene}
           onChangeBgGradient={(bgGradient) => setConfig((c) => ({ ...c, bgGradient }))}
           onChangePalette={(palette: Palette) => {
             if (palette.id === 'custom-colors') {
