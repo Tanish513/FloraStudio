@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ASPECT_RATIOS, MOTION_PRESETS } from '../constants/presets';
 import { renderScene } from '../engine/gardenEngine';
 import { AppMode, RenderConfig } from '../types';
@@ -23,28 +23,93 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   const containerRef = useRef<HTMLDivElement>(null);
   const phaseRef = useRef<number>(0);
 
+  // Latest-state refs so the rAF loop is never recreated on config changes
+  const configRef = useRef(config);
+  const modeRef = useRef(mode);
+  const pausedRef = useRef(isPaused);
+  const fontKeyRef = useRef(fontReadyKey);
+
+  configRef.current = config;
+  modeRef.current = mode;
+  pausedRef.current = isPaused;
+  fontKeyRef.current = fontReadyKey;
+
+  const [showPerfHud, setShowPerfHud] = useState(false);
+  const [perfStats, setPerfStats] = useState({ ms: 0, anchors: 0 });
+
   // Reset phase cleanly when motion preset changes
   useEffect(() => {
     phaseRef.current = 0;
   }, [config.motion]);
 
+  // Dev-only Alt+P shortcut for perf HUD
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.altKey && e.key.toLowerCase() === 'p') {
+        setShowPerfHud((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
   useEffect(() => {
     let rafId = 0;
     let lastTime = performance.now();
+    let lastRender = 0;
+    let frameSum = 0;
+    let frameCount = 0;
+    let lastAnchorCount = 0;
 
-    const preset = MOTION_PRESETS.find((m) => m.id === config.motion) ?? MOTION_PRESETS[0];
-    const effectiveDuration = Math.max(0.5, preset.durationSec / Math.max(0.25, config.speed));
+    const startLoop = () => {
+      if (rafId || document.hidden) return;
+      lastTime = performance.now();
+      rafId = requestAnimationFrame(loop);
+    };
+
+    const stopLoop = () => {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        stopLoop();
+      } else {
+        lastTime = performance.now();
+        startLoop();
+      }
+    };
 
     const loop = (now: number) => {
+      rafId = 0;
+      if (document.hidden) return;
+
+      const cfg = configRef.current;
+      const curMode = modeRef.current;
+      const paused = pausedRef.current;
+
+      const minInterval = 1000 / Math.max(15, cfg.maxFps || 60);
+      if (now - lastRender < minInterval - 1) {
+        rafId = requestAnimationFrame(loop);
+        return;
+      }
+      lastRender = now;
+
       const dt = Math.min(0.1, (now - lastTime) / 1000);
       lastTime = now;
 
-      if (!isPaused) {
+      const preset = MOTION_PRESETS.find((m) => m.id === cfg.motion) ?? MOTION_PRESETS[0];
+      const effectiveDuration = Math.max(0.5, preset.durationSec / Math.max(0.25, cfg.speed));
+
+      if (!paused) {
         phaseRef.current = (phaseRef.current + dt / effectiveDuration) % 1;
       }
 
-      // Advance per-character growth ages in Type mode
-      if (mode === 'type' && !isPaused) {
+      if (curMode === 'type' && !paused) {
         for (const [idx, age] of charAgesRef.current.entries()) {
           if (age < 1.2) {
             charAgesRef.current.set(idx, age + dt);
@@ -59,8 +124,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         let logicalW = container.clientWidth;
         let logicalH = container.clientHeight;
 
-        if (mode === 'studio') {
-          const ar = ASPECT_RATIOS.find((a) => a.id === config.aspectRatio) ?? ASPECT_RATIOS[0];
+        if (curMode === 'studio') {
+          const ar = ASPECT_RATIOS.find((a) => a.id === cfg.aspectRatio) ?? ASPECT_RATIOS[0];
           const ratio = ar.width / ar.height;
           const pad = 48;
           const availW = Math.max(200, container.clientWidth - pad);
@@ -87,28 +152,41 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
 
         const ctx = canvas.getContext('2d');
         if (ctx) {
+          const t0 = performance.now();
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
           const blinkOn = Math.floor(now / 530) % 2 === 0;
 
-          renderScene(ctx, config, {
+          lastAnchorCount = renderScene(ctx, cfg, {
             width: logicalW,
             height: logicalH,
             phase: phaseRef.current,
-            isInteractiveTypeMode: mode === 'type',
+            isInteractiveTypeMode: curMode === 'type',
             charAges: charAgesRef.current,
-            showCursor: mode === 'type',
+            showCursor: curMode === 'type',
             cursorBlinkOn: blinkOn,
-            fontReadyKey,
+            fontReadyKey: fontKeyRef.current,
           });
+
+          frameSum += performance.now() - t0;
+          frameCount++;
+          if (frameCount >= 20) {
+            setPerfStats({ ms: +(frameSum / frameCount).toFixed(2), anchors: lastAnchorCount });
+            frameSum = 0;
+            frameCount = 0;
+          }
         }
       }
 
       rafId = requestAnimationFrame(loop);
     };
 
-    rafId = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(rafId);
-  }, [mode, config, charAgesRef, canvasRef, isPaused, fontReadyKey]);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    startLoop();
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      stopLoop();
+    };
+  }, [charAgesRef, canvasRef]);
 
   return (
     <div
@@ -135,6 +213,24 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
           border: mode === 'studio' ? '1px solid rgba(255,255,255,0.12)' : 'none',
         }}
       />
+      {import.meta.env.DEV && showPerfHud && (
+        <div
+          className="mono"
+          style={{
+            position: 'absolute',
+            top: 64,
+            right: 20,
+            background: 'rgba(0,0,0,0.75)',
+            color: '#4ade80',
+            padding: '5px 10px',
+            borderRadius: '8px',
+            fontSize: '11px',
+            pointerEvents: 'none',
+          }}
+        >
+          {perfStats.ms} ms/frame · {perfStats.anchors} anchors
+        </div>
+      )}
     </div>
   );
 };

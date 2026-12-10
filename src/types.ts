@@ -70,6 +70,7 @@ export interface RenderConfig {
   depth: boolean;
   grain: number; // 0 to 1.0
   vignette: number; // 0 to 1.0
+  maxFps: 30 | 60;
   bgGradient: {
     enabled: boolean;
     color2: string;

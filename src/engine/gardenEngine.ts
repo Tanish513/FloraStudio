@@ -21,10 +21,14 @@ export interface RenderOptions {
   fontReadyKey?: string;
 }
 
-// Reusable offscreen canvases for DOF, Neon glow, and film grain
+// Reusable offscreen canvases for DOF, Neon glow, film grain, and static bg/text caching
 let dofCanvas: HTMLCanvasElement | null = null;
 let neonGlowCanvas: HTMLCanvasElement | null = null;
 let grainTileCanvas: HTMLCanvasElement | null = null;
+let bgCacheCanvas: HTMLCanvasElement | null = null;
+let bgCacheKey = '';
+let textCacheCanvas: HTMLCanvasElement | null = null;
+let textCacheKey = '';
 let filterSupported: boolean | null = null;
 
 function supportsCanvasFilter(ctx: CanvasRenderingContext2D): boolean {
@@ -131,8 +135,21 @@ export function renderScene(
     customMotifs,
   } = config;
 
-  // 1. Background
-  drawBackground(ctx, config, width, height);
+  // 1. Background (cached offscreen by bg config + dimensions)
+  const wInt = Math.max(1, Math.round(width));
+  const hInt = Math.max(1, Math.round(height));
+  const nextBgKey = `${palette.bg}|${config.bgGradient?.enabled}|${config.bgGradient?.color2}|${config.bgGradient?.angle}|${config.customBg?.id ?? ''}|${config.customBgOpacity}|${wInt}x${hInt}`;
+  if (!bgCacheCanvas) bgCacheCanvas = document.createElement('canvas');
+  if (bgCacheKey !== nextBgKey) {
+    bgCacheCanvas.width = wInt;
+    bgCacheCanvas.height = hInt;
+    const bctx = bgCacheCanvas.getContext('2d');
+    if (bctx) {
+      drawBackground(bctx, config, wInt, hInt);
+      bgCacheKey = nextBgKey;
+    }
+  }
+  ctx.drawImage(bgCacheCanvas, 0, 0, width, height);
 
   // 2. Layout & Anchors
   const layout = computeTextLayoutAndAnchors(
@@ -233,25 +250,36 @@ export function renderScene(
     renderAmbientParticles(ctx, width, height, phase, seed, config.ambientAmount, palette);
   }
 
-  // 5. Typography (render whole lines to preserve native kerning & ligatures; no shadowBlur in hot path)
-  ctx.save();
-  ctx.fillStyle = palette.text;
-  ctx.font = `${layout.fontWeight} ${layout.fontSize}px ${fontFamily}`;
-
-  for (const line of layout.lines) {
-    ctx.fillText(line.text, line.x, line.y);
+  // 5. Typography (cached offscreen by text/font/palette/size; blitted each frame)
+  const nextTextKey = `${config.text}|${fontFamily}|${layout.fontWeight}|${textAlign}|${palette.text}|${wInt}x${hInt}|${fontReadyKey ?? ''}`;
+  if (!textCacheCanvas) textCacheCanvas = document.createElement('canvas');
+  if (textCacheKey !== nextTextKey) {
+    textCacheCanvas.width = wInt;
+    textCacheCanvas.height = hInt;
+    const tctx = textCacheCanvas.getContext('2d');
+    if (tctx) {
+      tctx.clearRect(0, 0, wInt, hInt);
+      tctx.fillStyle = palette.text;
+      tctx.font = `${layout.fontWeight} ${layout.fontSize}px ${fontFamily}`;
+      for (const line of layout.lines) {
+        tctx.fillText(line.text, line.x, line.y);
+      }
+      textCacheKey = nextTextKey;
+    }
   }
+  ctx.drawImage(textCacheCanvas, 0, 0, width, height);
 
   // Optional blinking cursor in Type mode
   if (showCursor && cursorBlinkOn) {
+    ctx.save();
     const lastChar = layout.chars[layout.chars.length - 1];
     const cursorX = lastChar ? lastChar.x + lastChar.width + 6 : width / 2;
     const cursorY = lastChar ? lastChar.y - layout.fontSize * 0.78 : height / 2 - layout.fontSize * 0.42;
     const cursorH = layout.fontSize * 0.85;
     ctx.fillStyle = palette.primary;
     ctx.fillRect(cursorX, cursorY, Math.max(2.5, layout.fontSize * 0.022), cursorH);
+    ctx.restore();
   }
-  ctx.restore();
 
   // 6. Front Layer (weaving over letters)
   drawLayer(ctx, 'front');
@@ -305,6 +333,8 @@ export function renderScene(
     }
     ctx.restore();
   }
+
+  return layout.anchors.length;
 }
 
 export function triggerDownloadBlob(blob: Blob, filename: string) {

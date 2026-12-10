@@ -284,26 +284,30 @@ export function renderNaturalTheme(rc: ThemeRenderContext) {
       y: a.y + Math.sin(baseAngle) * len + tipWind.dy,
     };
 
-    // Draw progressive tapered vine stem up to stemP
-    const steps = 18;
-    const maxStep = Math.max(1, Math.floor(steps * stemP));
+    // Draw progressive tapered vine stem up to stemP using 3 quadratic/polyline segments (6x fewer stroke calls)
     const tipPt = cubicPoint(p0, p1, p2, p3, stemP);
     const tipAngle = cubicAngle(p0, p1, p2, p3, stemP);
 
     ctx.save();
     ctx.strokeStyle = palette.secondary;
     ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
     const baseStroke = Math.max(1.1, fontSize * 0.022 * motifScale);
+    const segs = 3;
+    const subSteps = 4;
 
-    for (let s = 0; s < maxStep; s++) {
-      const tA = (s / steps) * stemP;
-      const tB = ((s + 1) / steps) * stemP;
-      const ptA = cubicPoint(p0, p1, p2, p3, tA);
-      const ptB = cubicPoint(p0, p1, p2, p3, tB);
-      ctx.lineWidth = baseStroke * (1 - tA * 0.45);
+    for (let s = 0; s < segs; s++) {
+      const tStart = (s / segs) * stemP;
+      const tEnd = ((s + 1) / segs) * stemP;
+      ctx.lineWidth = baseStroke * (1 - tStart * 0.45);
       ctx.beginPath();
-      ctx.moveTo(ptA.x, ptA.y);
-      ctx.lineTo(ptB.x, ptB.y);
+      const pStart = cubicPoint(p0, p1, p2, p3, tStart);
+      ctx.moveTo(pStart.x, pStart.y);
+      for (let k = 1; k <= subSteps; k++) {
+        const tk = tStart + ((tEnd - tStart) * k) / subSteps;
+        const ptk = cubicPoint(p0, p1, p2, p3, tk);
+        ctx.lineTo(ptk.x, ptk.y);
+      }
       ctx.stroke();
     }
 

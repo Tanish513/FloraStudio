@@ -66,6 +66,7 @@ export function App() {
     depth: true,
     grain: 0.2,
     vignette: 0.25,
+    maxFps: 60,
     bgGradient: { enabled: false, color2: '#1a1a2e', angle: 135 },
     palette: loadSavedCustomPalette() ?? PALETTES[0],
     fontFamily: BUILT_IN_FONTS[0].family,
