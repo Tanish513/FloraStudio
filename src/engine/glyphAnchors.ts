@@ -42,7 +42,14 @@ export function computeTextLayoutAndAnchors(
   // Split into lines if text is long or contains newlines
   const rawLines = cleanText.split('\n');
   const lines: string[] = [];
-  const maxCharsPerLine = canvasWidth < canvasHeight ? 8 : 14;
+  const totalLen = cleanText.replace(/\s+/g, ' ').trim().length;
+  const isPortrait = canvasWidth < canvasHeight;
+  const maxCharsPerLine =
+    totalLen <= 16
+      ? isPortrait ? 8 : 14
+      : totalLen <= 50
+      ? isPortrait ? 14 : 24
+      : isPortrait ? 20 : 34;
 
   for (const raw of rawLines) {
     if (raw.length <= maxCharsPerLine) {
@@ -62,24 +69,24 @@ export function computeTextLayoutAndAnchors(
     }
   }
 
-  // Determine ideal font size to fit nicely within ~76% width and ~65% height
-  let fontSize = Math.min(canvasWidth * 0.24, canvasHeight * 0.34);
+  // Determine ideal font size to fit nicely within ~80% width and ~72% height
+  let fontSize = Math.min(canvasWidth * 0.22, canvasHeight * 0.32);
   if (lines.length > 1) {
-    fontSize = Math.min(fontSize, (canvasHeight * 0.68) / (lines.length * 1.15));
+    fontSize = Math.min(fontSize, (canvasHeight * 0.72) / (lines.length * 1.24));
   }
 
-  const maxTargetWidth = canvasWidth * 0.78;
-  for (let attempt = 0; attempt < 12; attempt++) {
+  const maxTargetWidth = canvasWidth * 0.82;
+  for (let attempt = 0; attempt < 14; attempt++) {
     ctx.font = `900 ${fontSize}px ${fontFamily}`;
     let widest = 0;
     for (const line of lines) {
       widest = Math.max(widest, ctx.measureText(line).width);
     }
-    if (widest <= maxTargetWidth || fontSize <= 28) break;
+    if (widest <= maxTargetWidth || fontSize <= 18) break;
     fontSize *= maxTargetWidth / widest;
   }
 
-  const lineHeight = fontSize * 1.12;
+  const lineHeight = fontSize * (lines.length > 2 ? 1.24 : 1.12);
   const totalBlockHeight = lines.length * lineHeight;
   const startY = canvasHeight / 2 - totalBlockHeight / 2 + lineHeight * 0.76;
 
@@ -120,9 +127,14 @@ export function computeTextLayoutAndAnchors(
   });
 
   // Sample edge anchor points per character on a small local canvas
+  // Adaptive budget: keep total anchors clean (~90-140 max) so paragraphs never turn into a tangled mess
   const anchors: GlyphAnchor[] = [];
   const prng = mulberry32(seed ^ hashString(cleanText));
-  const targetPerChar = Math.max(4, Math.round(10 * density));
+  const charCount = Math.max(1, chars.length);
+  const maxTotalAnchors = Math.round(115 * density);
+  const rawPerChar = Math.round(10 * density);
+  const targetPerChar = Math.max(1, Math.min(rawPerChar, Math.floor(maxTotalAnchors / charCount)));
+  const frontProbability = charCount > 22 ? 0.22 : 0.48;
 
   for (const chLayout of chars) {
     const pad = 12;
@@ -170,6 +182,8 @@ export function computeTextLayoutAndAnchors(
     }
 
     if (edgeCandidates.length > 0) {
+      const skipChance = charCount > 35 && targetPerChar === 1 ? 0.35 : 0;
+      if (prng() < skipChance) continue;
       for (let k = 0; k < targetPerChar; k++) {
         const pick = edgeCandidates[Math.floor(prng() * edgeCandidates.length)];
         anchors.push({
@@ -179,7 +193,7 @@ export function computeTextLayoutAndAnchors(
           ny: pick.ny,
           charIndex: chLayout.index,
           wordIndex: chLayout.wordIndex,
-          layer: prng() > 0.48 ? 'front' : 'back',
+          layer: prng() > 1 - frontProbability ? 'front' : 'back',
         });
       }
     }

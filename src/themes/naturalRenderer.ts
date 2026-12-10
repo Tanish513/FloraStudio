@@ -216,7 +216,7 @@ export function drawButterfly(
 export function renderNaturalTheme(rc: ThemeRenderContext) {
   const { ctx, width, height, fontSize, anchors, palette, seed, motifScale, motion, charAges, layer } = rc;
   const prng = mulberry32(seed + 101);
-  const baseVineLen = Math.max(55, fontSize * 0.85) * motifScale;
+  const baseVineLen = Math.max(16, fontSize * 0.78) * motifScale;
   const total = Math.max(1, anchors.length);
 
   for (let i = 0; i < anchors.length; i++) {
@@ -276,7 +276,7 @@ export function renderNaturalTheme(rc: ThemeRenderContext) {
     ctx.save();
     ctx.strokeStyle = palette.secondary;
     ctx.lineCap = 'round';
-    const baseStroke = Math.max(2.1, fontSize * 0.022 * motifScale);
+    const baseStroke = Math.max(1.1, fontSize * 0.022 * motifScale);
 
     for (let s = 0; s < maxStep; s++) {
       const tA = (s / steps) * stemP;

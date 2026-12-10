@@ -59,7 +59,7 @@ export function renderSakuraTheme(rc: ThemeRenderContext) {
   const { ctx, width, height, fontSize, anchors, palette, seed, motifScale, motion, charAges, layer } = rc;
   const prng = mulberry32(seed + 505);
   const total = Math.max(1, anchors.length);
-  const baseLen = Math.max(46, fontSize * 0.72) * motifScale;
+  const baseLen = Math.max(14, fontSize * 0.68) * motifScale;
 
   for (let i = 0; i < anchors.length; i++) {
     const a = anchors[i];
