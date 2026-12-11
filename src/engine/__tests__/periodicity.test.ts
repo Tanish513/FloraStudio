@@ -3,7 +3,7 @@ import { MOTION_PRESETS, PALETTES } from '../../constants/presets';
 import { evaluateMotion } from '../motion';
 import { loopNoise } from '../prng';
 import { sampleAmbientParticles } from '../ambient';
-import { contrastRatio, lerpPaletteOklab } from '../color';
+import { adjustLightnessHex, contrastRatio, lerpPaletteOklab, relativeLuminance } from '../color';
 import { PointerSpring } from '../pointerSpring';
 
 describe('Loop Periodicity & Contrast Acceptance Checks', () => {
@@ -92,5 +92,31 @@ describe('Loop Periodicity & Contrast Acceptance Checks', () => {
     const mid = lerpPaletteOklab(PALETTES[0], PALETTES[1], 0.5);
     expect(mid.bg).toMatch(/^#[0-9a-f]{6}$/);
     expect(mid.primary).toMatch(/^#[0-9a-f]{6}$/);
+  });
+
+  it('relativeLuminance distinguishes dark and light palettes for HUD contrast', () => {
+    const darkIds = ['rose-noir', 'espresso', 'cobalt', 'velvet', 'matcha', 'tomato'];
+    const lightIds = ['paper', 'butter', 'sage', 'sandstone'];
+
+    for (const id of darkIds) {
+      const pal = PALETTES.find((p) => p.id === id);
+      expect(pal, `palette ${id} missing`).toBeDefined();
+      expect(relativeLuminance(pal!.bg)).toBeLessThan(0.36);
+    }
+
+    for (const id of lightIds) {
+      const pal = PALETTES.find((p) => p.id === id);
+      expect(pal, `palette ${id} missing`).toBeDefined();
+      expect(relativeLuminance(pal!.bg)).toBeGreaterThanOrEqual(0.36);
+    }
+  });
+
+  it('adjustLightnessHex produces valid hex colors for gradient auto-stop', () => {
+    for (const pal of PALETTES) {
+      const lighter = adjustLightnessHex(pal.bg, 0.08);
+      const darker = adjustLightnessHex(pal.bg, -0.08);
+      expect(lighter).toMatch(/^#[0-9a-f]{6}$/);
+      expect(darker).toMatch(/^#[0-9a-f]{6}$/);
+    }
   });
 });

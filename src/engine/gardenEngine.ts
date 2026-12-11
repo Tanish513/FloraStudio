@@ -227,7 +227,8 @@ export function renderScene(
     density,
     fontReadyKey,
     growthBias,
-    textScale
+    textScale,
+    isInteractiveTypeMode ? 0.56 : 0.76
   );
 
   // 3. Motion (with optional intro grow-in and smooth preset crossfade)
@@ -438,16 +439,38 @@ export function renderScene(
     ctx.drawImage(caches.textCacheCanvas, 0, 0, width, height);
   }
 
-  // Optional blinking cursor in Type mode
-  if (showCursor && cursorBlinkOn) {
-    ctx.save();
-    const lastChar = layout.chars[layout.chars.length - 1];
-    const cursorX = lastChar ? lastChar.x + lastChar.width + 6 : width / 2;
-    const cursorY = lastChar ? lastChar.y - layout.fontSize * 0.78 : height / 2 - layout.fontSize * 0.42;
+  // Optional blinking cursor & empty prompt in Type mode
+  if (showCursor) {
+    const isEmpty = config.text.length === 0;
+    const lastLine = layout.lines[layout.lines.length - 1];
+    const cursorX = isEmpty
+      ? width / 2
+      : lastLine
+      ? lastLine.x + lastLine.width + Math.max(4, layout.fontSize * 0.03)
+      : width / 2;
+    const cursorY = isEmpty
+      ? height / 2 - layout.fontSize * 0.42
+      : lastLine
+      ? lastLine.y - layout.fontSize * 0.78
+      : height / 2 - layout.fontSize * 0.42;
     const cursorH = layout.fontSize * 0.85;
-    ctx.fillStyle = palette.primary;
-    ctx.fillRect(cursorX, cursorY, Math.max(2.5, layout.fontSize * 0.022), cursorH);
-    ctx.restore();
+
+    if (cursorBlinkOn) {
+      ctx.save();
+      ctx.fillStyle = palette.primary;
+      ctx.fillRect(cursorX, cursorY, Math.max(2.5, layout.fontSize * 0.022), cursorH);
+      ctx.restore();
+    }
+
+    if (isEmpty) {
+      ctx.save();
+      ctx.fillStyle = palette.text;
+      ctx.globalAlpha = 0.36;
+      ctx.font = `500 ${Math.max(14, Math.round(16 * u))}px "DM Mono", monospace`;
+      ctx.textAlign = 'center';
+      ctx.fillText('type to grow...', width / 2, height / 2 + cursorH * 0.75);
+      ctx.restore();
+    }
   }
 
   // 6. Front Layer (weaving over letters with subtle opposite parallax <= 1.5% of width)

@@ -4,6 +4,7 @@ import { ASPECT_RATIOS, BUILT_IN_FONTS, MOTION_PRESETS, PALETTES } from './const
 import { CanvasStage } from './components/CanvasStage';
 import { StudioSidebar } from './components/StudioSidebar';
 import { renderScene, exportPngSnapshot } from './engine/gardenEngine';
+import { adjustLightnessHex, relativeLuminance } from './engine/color';
 import { ensureFontLoaded, getFontKey } from './engine/fontLoader';
 import { SceneTransitionController } from './engine/transitions';
 import { PointerSpring } from './engine/pointerSpring';
@@ -46,6 +47,7 @@ function loadImage(dataUrl: string): Promise<HTMLImageElement> {
 
 const CUSTOM_PALETTE_KEY = 'floratype_custom_palette_v1';
 const SAVED_PRESET_KEY = 'floratype_saved_preset_v1';
+const CURATED_WORDS = ['bloom', 'serene', 'solstice', 'wildflower', 'aurora', 'velvet', 'whisper', 'stillness'];
 
 function prefersReducedMotion(): boolean {
   return typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -109,6 +111,7 @@ export function App() {
 
   const [exportStatus, setExportStatus] = useState({ active: false, pct: 0, label: '' });
   const [exportNote, setExportNote] = useState('');
+  const [presetFeedback, setPresetFeedback] = useState('');
   const [exportQuality, setExportQuality] = useState<ExportQuality>('high');
   const [exportSupersample, setExportSupersample] = useState<1 | 2>(2);
   const [exportLoops, setExportLoops] = useState<1 | 2 | 3>(1);
@@ -376,20 +379,31 @@ export function App() {
     });
   };
 
-  const isDarkBg =
-    config.palette.bg.toLowerCase() === '#050505' ||
-    config.palette.bg.toLowerCase() === '#000000' ||
-    config.palette.bg.toLowerCase() === '#0d1b4c' ||
-    config.palette.bg.toLowerCase() === '#0e1a12' ||
-    config.palette.bg.toLowerCase() === '#140a1f' ||
-    config.palette.bg.toLowerCase() === '#133a2a';
+  const isDarkBg = relativeLuminance(config.palette.bg) < 0.36;
+  const hudTextColor = mode === 'type' ? (isDarkBg ? '#f8fafc' : '#111111') : '#f8fafc';
+  const hudPillBg =
+    mode === 'type'
+      ? isDarkBg
+        ? 'rgba(15, 16, 20, 0.52)'
+        : 'rgba(255, 255, 255, 0.68)'
+      : '#23262f';
+  const hudPillBorder =
+    mode === 'type'
+      ? isDarkBg
+        ? '1px solid rgba(255,255,255,0.22)'
+        : '1px solid rgba(17,17,17,0.16)'
+      : '1px solid rgba(255,255,255,0.16)';
 
-  const hudTextColor = mode === 'type' ? (isDarkBg ? '#f3f4f6' : '#111111') : '#f3f4f6';
-  const hudPillBg = mode === 'type' ? (isDarkBg ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)') : '#23262f';
+  const effectivePlaybackFps: 30 | 60 = config.qualityMode === 'battery' ? 30 : exportFps;
+
+  const showPresetFeedback = (msg: string) => {
+    setPresetFeedback(msg);
+    setTimeout(() => setPresetFeedback((cur) => (cur === msg ? '' : cur)), 3500);
+  };
 
   const handleRandomize = () => {
     const styles: ThemeStyleId[] = ['natural', 'sakura', 'modern', 'neon', 'celestial'];
-    const motions: MotionPresetId[] = ['breathe', 'growWither', 'gust', 'reach', 'scatter', 'visitor', 'calm'];
+    const motions: MotionPresetId[] = ['breathe', 'growWither', 'gust', 'reach', 'scatter', 'visitor', 'calm', 'bloomCycle', 'sunrise', 'pulse'];
     setConfig((c) => ({
       ...c,
       seed: Math.floor(Math.random() * 999999),
@@ -399,11 +413,19 @@ export function App() {
     }));
   };
 
+  const handleRandomizeWord = () => {
+    setConfig((c) => {
+      const choices = CURATED_WORDS.filter((w) => w !== c.text);
+      const nextWord = choices[Math.floor(Math.random() * choices.length)] ?? 'bloom';
+      return { ...c, text: nextWord };
+    });
+  };
+
   const handleSavePreset = () => {
     try {
       const { customMotifs: _m, customBg: _b, ...serializable } = config;
       localStorage.setItem(SAVED_PRESET_KEY, JSON.stringify(serializable));
-      setExportNote('Preset saved to browser storage.');
+      showPresetFeedback('Preset saved locally.');
     } catch {
       // ignore storage errors
     }
@@ -412,10 +434,13 @@ export function App() {
   const handleLoadPreset = () => {
     try {
       const raw = localStorage.getItem(SAVED_PRESET_KEY);
-      if (!raw) return;
+      if (!raw) {
+        showPresetFeedback('No saved preset found yet.');
+        return;
+      }
       const parsed = JSON.parse(raw);
       setConfig((c) => ({ ...c, ...parsed }));
-      setExportNote('Saved preset loaded.');
+      showPresetFeedback('Saved preset loaded.');
     } catch {
       // ignore storage errors
     }
@@ -430,6 +455,7 @@ export function App() {
     a.download = 'floratype-preset.json';
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
+    showPresetFeedback('Exported preset JSON.');
   };
 
   const handleImportPresetJson = async (file: File) => {
@@ -437,7 +463,7 @@ export function App() {
       const text = await file.text();
       const parsed = JSON.parse(text);
       setConfig((c) => ({ ...c, ...parsed }));
-      setExportNote(`Imported ${file.name}`);
+      showPresetFeedback(`Imported ${file.name}`);
     } catch {
       alert('Invalid preset JSON file.');
     }
@@ -453,6 +479,9 @@ export function App() {
           fonts={fonts}
           exportStatus={exportStatus}
           exportNote={exportNote}
+          presetFeedback={presetFeedback}
+          effectiveFps={effectivePlaybackFps}
+          isPaused={isPaused}
           exportQuality={exportQuality}
           exportSupersample={exportSupersample}
           exportLoops={exportLoops}
@@ -464,6 +493,7 @@ export function App() {
           onChangeText={(text) => setConfig((c) => ({ ...c, text }))}
           onRegrow={() => setConfig((c) => ({ ...c, seed: Math.floor(Math.random() * 999999) }))}
           onRandomize={handleRandomize}
+          onRandomizeWord={handleRandomizeWord}
           onSavePreset={handleSavePreset}
           onLoadPreset={handleLoadPreset}
           onExportPresetJson={handleExportPresetJson}
@@ -488,7 +518,16 @@ export function App() {
           onChangeSceneTimeOfDay={(sceneTimeOfDay: boolean) => setConfig((c) => ({ ...c, sceneTimeOfDay }))}
           onAddScene={handleAddScene}
           onRemoveScene={handleRemoveScene}
-          onChangeBgGradient={(bgGradient) => setConfig((c) => ({ ...c, bgGradient }))}
+          onChangeBgGradient={(bgGradient) => {
+            setConfig((c) => {
+              const turningOn = bgGradient.enabled && !c.bgGradient.enabled;
+              const isDefaultStop = bgGradient.color2.toLowerCase() === '#1a1a2e';
+              const dark = relativeLuminance(c.palette.bg) < 0.36;
+              const autoColor2 =
+                turningOn && isDefaultStop ? adjustLightnessHex(c.palette.bg, dark ? 12 : -12) : bgGradient.color2;
+              return { ...c, bgGradient: { ...bgGradient, color2: autoColor2 } };
+            });
+          }}
           onChangePalette={(palette: Palette) => {
             if (palette.id === 'custom-colors') {
               try {
@@ -562,56 +601,26 @@ export function App() {
           </div>
         )}
 
-        {reducedMotionNotice && mode === 'studio' && (
-          <div
-            className="mono"
-            style={{
-              position: 'absolute',
-              top: 18,
-              left: 20,
-              background: 'rgba(12,12,14,0.88)',
-              color: '#e5e7eb',
-              border: '1px solid rgba(255,255,255,0.16)',
-              borderRadius: '999px',
-              padding: '5px 12px',
-              fontSize: '11px',
-              zIndex: 25,
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px',
-            }}
-          >
-            <span>Reduced motion detected — defaulted to Calm</span>
-            <button
-              type="button"
-              onClick={() => setReducedMotionNotice(false)}
-              style={{ background: 'none', border: 'none', color: '#9ca3af', cursor: 'pointer', fontSize: '11px' }}
-            >
-              Dismiss
-            </button>
-          </div>
-        )}
-
         {/* Studio Bottom-Right Playback & Resolution Pill */}
         {mode === 'studio' && (
           <div
             style={{
               position: 'absolute',
-              bottom: 16,
-              right: 20,
+              bottom: 12,
+              right: 14,
               display: 'flex',
               alignItems: 'center',
               gap: '8px',
-              background: 'rgba(12, 12, 14, 0.85)',
+              background: 'rgba(12, 12, 14, 0.88)',
               backdropFilter: 'blur(8px)',
-              border: '1px solid rgba(255,255,255,0.14)',
+              border: '1px solid rgba(255,255,255,0.16)',
               borderRadius: '999px',
-              padding: '5px 12px',
+              padding: '4px 10px',
               zIndex: 20,
             }}
           >
-            <span className="mono" style={{ fontSize: '11px', color: '#cbd5e1' }}>
-              {activeAr.width}×{activeAr.height} · 30fps
+            <span className="mono" style={{ fontSize: '11px', color: isPaused ? '#fde68a' : '#cbd5e1' }}>
+              {activeAr.width}×{activeAr.height} · {isPaused ? 'Paused' : `${effectivePlaybackFps}fps`}
             </span>
             <button
               type="button"
@@ -633,30 +642,31 @@ export function App() {
           </div>
         )}
 
-        {/* Responsive Top HUD Bar (prevents overlap at any viewport width) */}
+        {/* Responsive Top HUD Bar (never overlaps Reduced Motion notice or Mode Switcher) */}
         <div
           style={{
             position: 'absolute',
-            top: 18,
-            left: 20,
-            right: 20,
+            top: 14,
+            left: 16,
+            right: 16,
             display: 'flex',
             flexWrap: 'wrap',
-            alignItems: 'flex-start',
-            justifyContent: mode === 'type' ? 'space-between' : 'flex-end',
-            gap: '10px',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '8px',
             zIndex: 20,
             pointerEvents: 'none',
           }}
         >
-          {mode === 'type' && (
+          {mode === 'type' ? (
             <div
               style={{
                 display: 'flex',
                 flexWrap: 'wrap',
                 alignItems: 'center',
-                gap: '8px',
+                gap: '6px',
                 pointerEvents: 'auto',
+                maxWidth: '100%',
               }}
             >
               {(['natural', 'sakura', 'modern', 'neon', 'celestial'] as ThemeStyleId[]).map((st) => (
@@ -667,6 +677,8 @@ export function App() {
                   style={{
                     background: config.style === st ? hudTextColor : hudPillBg,
                     color: config.style === st ? config.palette.bg : hudTextColor,
+                    border: hudPillBorder,
+                    backdropFilter: 'blur(8px)',
                   }}
                 >
                   <Sparkles size={12} /> {st.charAt(0).toUpperCase() + st.slice(1)}
@@ -675,7 +687,7 @@ export function App() {
 
               <label
                 className="pill-btn"
-                style={{ background: hudPillBg, color: hudTextColor }}
+                style={{ background: hudPillBg, color: hudTextColor, border: hudPillBorder, backdropFilter: 'blur(8px)' }}
                 title="Upload your own PNG/SVG design motif"
               >
                 <Upload size={12} /> Upload Design
@@ -691,11 +703,39 @@ export function App() {
               <button
                 className="pill-btn"
                 onClick={() => setConfig((c) => ({ ...c, seed: Math.floor(Math.random() * 999999) }))}
-                style={{ background: hudPillBg, color: hudTextColor }}
+                style={{ background: hudPillBg, color: hudTextColor, border: hudPillBorder, backdropFilter: 'blur(8px)' }}
               >
                 <RefreshCw size={12} /> Regrow
               </button>
             </div>
+          ) : reducedMotionNotice ? (
+            <div
+              className="mono"
+              style={{
+                background: 'rgba(12,12,14,0.88)',
+                color: '#e5e7eb',
+                border: '1px solid rgba(255,255,255,0.16)',
+                borderRadius: '999px',
+                padding: '5px 12px',
+                fontSize: '11px',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+                pointerEvents: 'auto',
+                maxWidth: '100%',
+              }}
+            >
+              <span>Reduced motion — Calm mode</span>
+              <button
+                type="button"
+                onClick={() => setReducedMotionNotice(false)}
+                style={{ background: 'none', border: 'none', color: '#9ca3af', cursor: 'pointer', fontSize: '11px', padding: 0 }}
+              >
+                Dismiss
+              </button>
+            </div>
+          ) : (
+            <div />
           )}
 
           <div
@@ -704,9 +744,10 @@ export function App() {
               background: mode === 'type' ? '#111111' : '#23262f',
               padding: '4px',
               borderRadius: '999px',
-              border: '1px solid rgba(255,255,255,0.14)',
+              border: '1px solid rgba(255,255,255,0.16)',
               pointerEvents: 'auto',
               marginLeft: 'auto',
+              flexShrink: 0,
             }}
           >
             <button
@@ -715,7 +756,7 @@ export function App() {
               style={{
                 border: 'none',
                 borderRadius: '999px',
-                padding: '6px 14px',
+                padding: '6px 12px',
                 fontSize: '12px',
                 cursor: 'pointer',
                 background: mode === 'type' ? '#ffffff' : 'transparent',
@@ -731,7 +772,7 @@ export function App() {
               style={{
                 border: 'none',
                 borderRadius: '999px',
-                padding: '6px 14px',
+                padding: '6px 12px',
                 fontSize: '12px',
                 cursor: 'pointer',
                 background: mode === 'studio' ? '#ffffff' : 'transparent',
@@ -747,32 +788,44 @@ export function App() {
         {/* Type Mode Bottom HUD */}
         {mode === 'type' && (
           <>
-
             {/* Bottom HUD */}
             <div
               style={{
                 position: 'absolute',
-                bottom: 18,
-                left: 20,
-                right: 20,
+                bottom: 14,
+                left: 16,
+                right: 16,
                 display: 'flex',
                 flexWrap: 'wrap',
                 alignItems: 'center',
                 justifyContent: 'space-between',
-                gap: '12px',
+                gap: '10px',
                 zIndex: 20,
+                maxWidth: '100%',
               }}
             >
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxWidth: '100%', minWidth: 0 }}>
                 <div
                   className="mono"
-                  style={{ fontSize: '11px', color: hudTextColor, opacity: 0.68 }}
+                  style={{
+                    fontSize: '11px',
+                    color: hudTextColor,
+                    background: hudPillBg,
+                    border: hudPillBorder,
+                    backdropFilter: 'blur(8px)',
+                    padding: '4px 10px',
+                    borderRadius: '999px',
+                    width: 'fit-content',
+                    maxWidth: '100%',
+                    whiteSpace: 'normal',
+                  }}
                 >
                   type to grow · space cuts · backspace withers · enter clears
                 </div>
 
-                {/* Palette Swatches */}
+                {/* Palette Swatches (horizontally scrollable on narrow mobile screens) */}
                 <div
+                  className="palette-scroll"
                   style={{
                     display: 'inline-flex',
                     alignItems: 'center',
@@ -780,7 +833,8 @@ export function App() {
                     padding: '6px 10px',
                     borderRadius: '999px',
                     background: hudPillBg,
-                    border: '1px solid rgba(128,128,128,0.2)',
+                    border: hudPillBorder,
+                    backdropFilter: 'blur(8px)',
                   }}
                 >
                   {PALETTES.map((p) => {
@@ -788,15 +842,19 @@ export function App() {
                     return (
                       <button
                         key={p.id}
+                        type="button"
+                        aria-label={`Select ${p.name} palette`}
+                        aria-pressed={active}
                         onClick={() => setConfig((c) => ({ ...c, palette: p }))}
                         title={p.name}
                         style={{
                           width: 20,
                           height: 20,
+                          flexShrink: 0,
                           borderRadius: '999px',
                           padding: 0,
                           cursor: 'pointer',
-                          border: active ? `2px solid ${hudTextColor}` : '1px solid rgba(128,128,128,0.35)',
+                          border: active ? `2px solid ${hudTextColor}` : '1px solid rgba(128,128,128,0.4)',
                           background: `linear-gradient(135deg, ${p.bg} 50%, ${p.primary} 50%)`,
                           transform: active ? 'scale(1.15)' : 'scale(1)',
                         }}
@@ -806,16 +864,29 @@ export function App() {
                 </div>
               </div>
 
-              {/* Quick Export Buttons */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              {/* Quick Export & Clear Buttons */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                 <button
+                  type="button"
+                  className="pill-btn"
+                  onClick={() => {
+                    charAgesRef.current.clear();
+                    setConfig((c) => ({ ...c, text: '' }));
+                  }}
+                  style={{ background: hudPillBg, color: hudTextColor, border: hudPillBorder, backdropFilter: 'blur(8px)' }}
+                >
+                  Clear
+                </button>
+                <button
+                  type="button"
                   className="pill-btn"
                   onClick={() => canvasRef.current && exportPngSnapshot(canvasRef.current)}
-                  style={{ background: hudPillBg, color: hudTextColor }}
+                  style={{ background: hudPillBg, color: hudTextColor, border: hudPillBorder, backdropFilter: 'blur(8px)' }}
                 >
                   PNG
                 </button>
                 <button
+                  type="button"
                   className="pill-btn"
                   onClick={() => setMode('studio')}
                   style={{

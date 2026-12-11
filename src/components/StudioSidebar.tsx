@@ -1,8 +1,11 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   AlignCenter,
   AlignLeft,
   AlignRight,
+  ChevronDown,
+  ChevronRight,
+  Dices,
   Download,
   Film,
   Image as ImageIcon,
@@ -14,13 +17,26 @@ import {
   Upload,
 } from 'lucide-react';
 import { ASPECT_RATIOS, BUILT_IN_FONTS, MOTION_PRESETS, PALETTES } from '../constants/presets';
-import { AspectRatioId, ExportQuality, FontOption, MotionPresetId, Palette, QualityMode, RenderConfig, TextAlign, ThemeStyleId } from '../types';
+import {
+  AspectRatioId,
+  ExportQuality,
+  FontOption,
+  MotionPresetId,
+  Palette,
+  QualityMode,
+  RenderConfig,
+  TextAlign,
+  ThemeStyleId,
+} from '../types';
 
 interface StudioSidebarProps {
   config: RenderConfig;
   fonts: FontOption[];
   exportStatus: { active: boolean; pct: number; label: string };
   exportNote: string;
+  presetFeedback: string;
+  effectiveFps: 30 | 60;
+  isPaused: boolean;
   exportQuality: ExportQuality;
   exportSupersample: 1 | 2;
   exportLoops: 1 | 2 | 3;
@@ -32,6 +48,7 @@ interface StudioSidebarProps {
   onChangeText: (text: string) => void;
   onRegrow: () => void;
   onRandomize: () => void;
+  onRandomizeWord: () => void;
   onSavePreset: () => void;
   onLoadPreset: () => void;
   onExportPresetJson: () => void;
@@ -91,11 +108,71 @@ const STYLE_OPTIONS: { id: ThemeStyleId; label: string; desc: string }[] = [
   { id: 'custom', label: 'Custom', desc: 'Your uploaded motifs' },
 ];
 
+interface CollapsibleSectionProps {
+  title: string;
+  badge?: string;
+  open: boolean;
+  onToggle: () => void;
+  children: React.ReactNode;
+}
+
+const CollapsibleSection: React.FC<CollapsibleSectionProps> = ({
+  title,
+  badge,
+  open,
+  onToggle,
+  children,
+}) => (
+  <div
+    style={{
+      background: '#131419',
+      borderRadius: '12px',
+      border: '1px solid rgba(255,255,255,0.09)',
+      padding: '10px 12px',
+    }}
+  >
+    <button
+      type="button"
+      aria-expanded={open}
+      onClick={onToggle}
+      style={{
+        width: '100%',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        background: 'none',
+        border: 'none',
+        padding: 0,
+        cursor: 'pointer',
+        color: '#b4bac5',
+        fontFamily: 'var(--ui-font)',
+        fontSize: '11px',
+        letterSpacing: '0.08em',
+        textTransform: 'uppercase',
+      }}
+    >
+      <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+        {open ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+        {title}
+      </span>
+      {badge && (
+        <span style={{ fontSize: '10px', color: '#9ca3af', textTransform: 'none', letterSpacing: 0 }}>
+          {badge}
+        </span>
+      )}
+    </button>
+    {open && <div style={{ marginTop: '10px' }}>{children}</div>}
+  </div>
+);
+
 export const StudioSidebar: React.FC<StudioSidebarProps> = ({
   config,
   fonts,
   exportStatus,
   exportNote,
+  presetFeedback,
+  effectiveFps,
+  isPaused,
   exportQuality,
   exportSupersample,
   exportLoops,
@@ -107,6 +184,7 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
   onChangeText,
   onRegrow,
   onRandomize,
+  onRandomizeWord,
   onSavePreset,
   onLoadPreset,
   onExportPresetJson,
@@ -156,6 +234,18 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
   onExportPngZip,
   onExportPng,
 }) => {
+  const [openSections, setOpenSections] = useState({
+    uploads: false,
+    fontRatio: false,
+    motion: false,
+    finish: false,
+    scenes: false,
+  });
+
+  const toggleSection = (key: keyof typeof openSections) => {
+    setOpenSections((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
   const sectionLabel: React.CSSProperties = {
     fontFamily: 'var(--ui-font)',
     fontSize: '11px',
@@ -171,16 +261,13 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
   const activeMotion = MOTION_PRESETS.find((m) => m.id === config.motion) ?? MOTION_PRESETS[0];
 
   return (
-    <aside
-      aria-label="Wallpaper Studio Controls"
-      className="sidebar-scroll studio-sidebar"
-    >
+    <aside aria-label="Wallpaper Studio Controls" className="sidebar-scroll studio-sidebar">
       {/* Header matching Type Garden Poster style */}
       <div>
         <div
           style={{
             fontFamily: '"Playfair Display", Georgia, serif',
-            fontSize: '28px',
+            fontSize: '26px',
             fontWeight: 700,
             lineHeight: 1.1,
             color: '#ffffff',
@@ -188,18 +275,25 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
         >
           Wallpaper
         </div>
-        <div
-          className="mono"
-          style={{ fontSize: '12px', color: '#9ca3af', marginTop: '6px' }}
-        >
-          {config.aspectRatio} · {(activeMotion.durationSec / Math.max(0.25, config.speed)).toFixed(1)}s loop · 30 fps
+        <div className="mono" style={{ fontSize: '11px', color: isPaused ? '#fde68a' : '#9ca3af', marginTop: '5px' }}>
+          {config.aspectRatio} · {(activeMotion.durationSec / Math.max(0.25, config.speed)).toFixed(1)}s loop ·{' '}
+          {isPaused ? 'Paused' : `${effectiveFps} fps`}
         </div>
       </div>
 
-      {/* Words */}
+      {/* Words (Always open) */}
       <div>
         <div style={sectionLabel}>
           <span>Words</span>
+          <button
+            type="button"
+            className="pill-btn"
+            onClick={onRandomizeWord}
+            title="Pick a random curated word"
+            style={{ padding: '3px 9px', minHeight: '24px', fontSize: '10px', background: '#1c1e26', color: '#e5e7eb' }}
+          >
+            <Dices size={11} /> Word
+          </button>
         </div>
         <textarea
           value={config.text}
@@ -213,28 +307,30 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
             color: '#fff',
             border: '1px solid rgba(255,255,255,0.18)',
             borderRadius: '10px',
-            padding: '10px 14px',
+            padding: '9px 12px',
             fontFamily: '"Playfair Display", Georgia, serif',
             fontSize: '18px',
             resize: 'vertical',
             outline: 'none',
           }}
         />
-        <div style={{ display: 'flex', gap: '8px', marginTop: '10px', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: '8px', marginTop: '8px', flexWrap: 'wrap' }}>
           <button
+            type="button"
             className="pill-btn"
             onClick={onRegrow}
             style={{
               background: 'transparent',
               color: '#f3f4f6',
               border: '1px solid rgba(255,255,255,0.22)',
-              padding: '7px 14px',
-              fontSize: '12px',
+              padding: '6px 12px',
+              fontSize: '11px',
             }}
           >
             <RefreshCw size={12} /> Regrow garden
           </button>
           <button
+            type="button"
             className="pill-btn"
             onClick={onRandomize}
             title="Randomize seed, palette, motion, and theme"
@@ -242,8 +338,8 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
               background: '#1f222a',
               color: '#f3f4f6',
               border: '1px solid rgba(255,255,255,0.18)',
-              padding: '7px 12px',
-              fontSize: '12px',
+              padding: '6px 12px',
+              fontSize: '11px',
             }}
           >
             <Sparkles size={12} /> Randomize
@@ -252,6 +348,7 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '5px', marginTop: '8px' }}>
           <button
+            type="button"
             className="pill-btn"
             onClick={onSavePreset}
             style={{ padding: '4px 6px', minHeight: '28px', fontSize: '10px', background: '#14151a', color: '#d1d5db' }}
@@ -259,6 +356,7 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
             Save
           </button>
           <button
+            type="button"
             className="pill-btn"
             onClick={onLoadPreset}
             style={{ padding: '4px 6px', minHeight: '28px', fontSize: '10px', background: '#14151a', color: '#d1d5db' }}
@@ -266,6 +364,7 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
             Load
           </button>
           <button
+            type="button"
             className="pill-btn"
             onClick={onExportPresetJson}
             style={{ padding: '4px 6px', minHeight: '28px', fontSize: '10px', background: '#14151a', color: '#d1d5db' }}
@@ -285,9 +384,14 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
             />
           </label>
         </div>
+        {presetFeedback && (
+          <div className="mono" role="status" style={{ fontSize: '10px', color: '#86efac', marginTop: '6px' }}>
+            {presetFeedback}
+          </div>
+        )}
       </div>
 
-      {/* Theme Picker */}
+      {/* Theme Picker (Always open; no duplicate motion sliders) */}
       <div>
         <div style={sectionLabel}>
           <span>Theme Picker</span>
@@ -302,10 +406,15 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
                 type="button"
                 aria-pressed={active}
                 className="studio-card-btn"
-                onClick={() => onChangeStyle(opt.id)}
+                onClick={() => {
+                  onChangeStyle(opt.id);
+                  if (opt.id === 'custom' && config.customMotifs.length === 0) {
+                    setOpenSections((prev) => ({ ...prev, uploads: true }));
+                  }
+                }}
                 style={{
                   textAlign: 'left',
-                  padding: '10px 12px',
+                  padding: '9px 11px',
                   borderRadius: '10px',
                   cursor: 'pointer',
                   background: active ? '#141418' : '#09090b',
@@ -313,217 +422,193 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
                   border: active ? '1.5px solid #ffffff' : '1px solid rgba(255,255,255,0.16)',
                 }}
               >
-                <div style={{ fontSize: '13px', fontWeight: 600, fontFamily: 'var(--ui-font)' }}>
-                  {opt.label}
-                </div>
-                <div style={{ fontSize: '11px', color: '#b4bac5', marginTop: '3px' }}>
-                  {opt.desc}
-                </div>
+                <div style={{ fontSize: '12px', fontWeight: 600, fontFamily: 'var(--ui-font)' }}>{opt.label}</div>
+                <div style={{ fontSize: '11px', color: '#b4bac5', marginTop: '2px' }}>{opt.desc}</div>
               </button>
             );
           })}
         </div>
 
-        {/* Speed, Intensity & Ambient Particles */}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginTop: '10px', fontSize: '11px' }}>
-          <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', color: '#b4bac5' }}>
-            Speed ({config.speed.toFixed(2)}x)
-            <input
-              type="range"
-              min={0.25}
-              max={2}
-              step={0.05}
-              value={config.speed}
-              onChange={(e) => onChangeSpeed(parseFloat(e.target.value))}
-            />
-          </label>
-          <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', color: '#b4bac5' }}>
-            Intensity ({Math.round(config.intensity * 100)}%)
-            <input
-              type="range"
-              min={0}
-              max={1}
-              step={0.05}
-              value={config.intensity}
-              onChange={(e) => onChangeIntensity(parseFloat(e.target.value))}
-            />
-          </label>
-          <div style={{ gridColumn: '1 / -1', display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <label style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#e5e7eb', cursor: 'pointer' }}>
+        {/* Custom Theme Empty-State Guidance */}
+        {config.style === 'custom' && config.customMotifs.length === 0 && (
+          <div
+            style={{
+              marginTop: '8px',
+              padding: '9px 10px',
+              borderRadius: '9px',
+              background: '#181b22',
+              border: '1px dashed rgba(255,255,255,0.25)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '8px',
+              fontSize: '11px',
+              color: '#e5e7eb',
+            }}
+          >
+            <span>No motif uploaded yet.</span>
+            <label
+              className="pill-btn"
+              style={{ padding: '4px 10px', minHeight: '26px', fontSize: '10px', background: '#2563eb', color: '#fff', border: 'none' }}
+            >
+              <Upload size={11} /> Upload Motif
               <input
-                type="checkbox"
-                checked={config.ambient}
-                onChange={(e) => onChangeAmbient(e.target.checked)}
+                type="file"
+                accept="image/png,image/svg+xml,image/webp"
+                multiple
+                hidden
+                onChange={(e) => e.target.files && onUploadMotifs(e.target.files)}
               />
-              Ambient Petals
             </label>
-            {config.ambient && (
+          </div>
+        )}
+      </div>
+
+      {/* Custom Uploads (Collapsible) */}
+      <CollapsibleSection
+        title="Upload Design"
+        badge={config.customMotifs.length > 0 ? `${config.customMotifs.length} motif` : undefined}
+        open={openSections.uploads}
+        onToggle={() => toggleSection('uploads')}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+          <label
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '8px',
+              padding: '8px 10px',
+              borderRadius: '8px',
+              border: '1px dashed rgba(255,255,255,0.22)',
+              cursor: 'pointer',
+              fontSize: '11px',
+              fontFamily: 'var(--ui-font)',
+              background: 'rgba(255,255,255,0.03)',
+            }}
+          >
+            <ImageIcon size={14} /> Upload Motif (PNG / SVG)
+            <input
+              type="file"
+              accept="image/png,image/svg+xml,image/webp"
+              multiple
+              hidden
+              onChange={(e) => e.target.files && onUploadMotifs(e.target.files)}
+            />
+          </label>
+
+          {config.customMotifs.length > 0 && (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+              {config.customMotifs.map((m) => (
+                <div
+                  key={m.id}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                    background: '#09090b',
+                    padding: '4px 7px',
+                    borderRadius: '6px',
+                    fontSize: '11px',
+                  }}
+                >
+                  <img src={m.dataUrl} alt={m.name} style={{ width: 18, height: 18, objectFit: 'contain' }} />
+                  <span style={{ maxWidth: 80, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {m.name}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onRemoveMotif(m.id)}
+                    style={{ background: 'none', border: 'none', color: '#f87171', cursor: 'pointer', padding: 0 }}
+                    title="Remove motif"
+                  >
+                    <Trash2 size={12} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+            <label
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '5px',
+                padding: '7px 8px',
+                borderRadius: '8px',
+                background: '#23262f',
+                cursor: 'pointer',
+                fontSize: '11px',
+                fontFamily: 'var(--ui-font)',
+              }}
+            >
+              <ImageIcon size={12} /> BG Image
+              <input
+                type="file"
+                accept="image/*"
+                hidden
+                onChange={(e) => e.target.files?.[0] && onUploadBackground(e.target.files[0])}
+              />
+            </label>
+
+            <label
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '5px',
+                padding: '7px 8px',
+                borderRadius: '8px',
+                background: '#23262f',
+                cursor: 'pointer',
+                fontSize: '11px',
+                fontFamily: 'var(--ui-font)',
+              }}
+            >
+              <Type size={12} /> Custom Font
+              <input
+                type="file"
+                accept=".ttf,.otf,.woff,.woff2"
+                hidden
+                onChange={(e) => e.target.files?.[0] && onUploadFont(e.target.files[0])}
+              />
+            </label>
+          </div>
+
+          {config.customBg && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '11px' }}>
+              <span style={{ color: '#9ca3af' }}>BG Opacity</span>
               <input
                 type="range"
-                min={0.05}
+                min={0.1}
                 max={1}
                 step={0.05}
-                value={config.ambientAmount}
-                onChange={(e) => onChangeAmbientAmount(parseFloat(e.target.value))}
+                value={config.customBgOpacity}
+                onChange={(e) => onChangeBgOpacity(parseFloat(e.target.value))}
                 style={{ flex: 1 }}
-                aria-label="Ambient particle amount"
               />
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* Custom Uploads (Motifs, Background, Font) */}
-      <div
-        style={{
-          background: '#1c1e26',
-          borderRadius: '12px',
-          padding: '12px',
-          border: '1px solid rgba(255,255,255,0.08)',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '10px',
-        }}
-      >
-        <div style={{ ...sectionLabel, marginBottom: 0 }}>
-          <span>Upload Your Own Design</span>
-          <Upload size={12} />
-        </div>
-
-        {/* Upload Motifs */}
-        <label
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: '8px',
-            padding: '8px 10px',
-            borderRadius: '8px',
-            border: '1px dashed rgba(255,255,255,0.22)',
-            cursor: 'pointer',
-            fontSize: '12px',
-            fontFamily: 'var(--ui-font)',
-            background: 'rgba(255,255,255,0.03)',
-          }}
-        >
-          <ImageIcon size={14} /> Upload Motif (PNG / SVG)
-          <input
-            type="file"
-            accept="image/png,image/svg+xml,image/webp"
-            multiple
-            hidden
-            onChange={(e) => e.target.files && onUploadMotifs(e.target.files)}
-          />
-        </label>
-
-        {config.customMotifs.length > 0 && (
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-            {config.customMotifs.map((m) => (
-              <div
-                key={m.id}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '5px',
-                  background: '#111216',
-                  padding: '4px 7px',
-                  borderRadius: '6px',
-                  fontSize: '11px',
-                }}
+              <button
+                type="button"
+                onClick={onClearBackground}
+                style={{ background: 'none', border: 'none', color: '#f87171', cursor: 'pointer' }}
+                title="Clear background image"
               >
-                <img src={m.dataUrl} alt={m.name} style={{ width: 18, height: 18, objectFit: 'contain' }} />
-                <span style={{ maxWidth: 80, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {m.name}
-                </span>
-                <button
-                  onClick={() => onRemoveMotif(m.id)}
-                  style={{ background: 'none', border: 'none', color: '#f87171', cursor: 'pointer', padding: 0 }}
-                  title="Remove motif"
-                >
-                  <Trash2 size={12} />
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {/* Upload Background & Font row */}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-          <label
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '5px',
-              padding: '7px 8px',
-              borderRadius: '8px',
-              background: '#262934',
-              cursor: 'pointer',
-              fontSize: '11px',
-              fontFamily: 'var(--ui-font)',
-            }}
-          >
-            <ImageIcon size={12} /> BG Image
-            <input
-              type="file"
-              accept="image/*"
-              hidden
-              onChange={(e) => e.target.files?.[0] && onUploadBackground(e.target.files[0])}
-            />
-          </label>
-
-          <label
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '5px',
-              padding: '7px 8px',
-              borderRadius: '8px',
-              background: '#262934',
-              cursor: 'pointer',
-              fontSize: '11px',
-              fontFamily: 'var(--ui-font)',
-            }}
-          >
-            <Type size={12} /> Custom Font
-            <input
-              type="file"
-              accept=".ttf,.otf,.woff,.woff2"
-              hidden
-              onChange={(e) => e.target.files?.[0] && onUploadFont(e.target.files[0])}
-            />
-          </label>
+                <Trash2 size={13} />
+              </button>
+            </div>
+          )}
         </div>
+      </CollapsibleSection>
 
-        {config.customBg && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '11px' }}>
-            <span style={{ color: '#9ca3af' }}>BG Opacity</span>
-            <input
-              type="range"
-              min={0.1}
-              max={1}
-              step={0.05}
-              value={config.customBgOpacity}
-              onChange={(e) => onChangeBgOpacity(parseFloat(e.target.value))}
-              style={{ flex: 1 }}
-            />
-            <button
-              onClick={onClearBackground}
-              style={{ background: 'none', border: 'none', color: '#f87171', cursor: 'pointer' }}
-              title="Clear background image"
-            >
-              <Trash2 size={13} />
-            </button>
-          </div>
-        )}
-      </div>
-
-      {/* Typography & Density */}
-      <div>
-        <div style={sectionLabel}>
-          <span>Font & Density</span>
-        </div>
+      {/* Font & Ratio (Collapsible) */}
+      <CollapsibleSection
+        title="Font & Ratio"
+        badge={`${config.textScale.toFixed(2)}x`}
+        open={openSections.fontRatio}
+        onToggle={() => toggleSection('fontRatio')}
+      >
         <select
           value={config.fontFamily}
           onChange={(e) => onChangeFont(e.target.value)}
@@ -585,19 +670,19 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
           })}
         </div>
 
-        {/* Text & Design Ratio Quick Presets */}
+        {/* Text & Design Ratio Quick Presets (aligned with step=0.05) */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '6px', marginBottom: '10px' }}>
           {(
             [
               ['Balanced', 1.0, 1.0, 1.0],
               ['Text Hero', 1.25, 0.75, 0.7],
-              ['Garden Hero', 0.78, 1.25, 1.3],
+              ['Garden Hero', 0.8, 1.25, 1.3],
             ] as const
           ).map(([label, ts, ms, den]) => {
             const active =
-              Math.abs(config.textScale - ts) < 0.05 &&
-              Math.abs(config.motifScale - ms) < 0.05 &&
-              Math.abs(config.density - den) < 0.05;
+              Math.abs(config.textScale - ts) < 0.03 &&
+              Math.abs(config.motifScale - ms) < 0.03 &&
+              Math.abs(config.density - den) < 0.03;
             return (
               <button
                 key={label}
@@ -624,7 +709,7 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', fontSize: '11px' }}>
           <label
-            style={{ gridColumn: '1 / -1', display: 'flex', flexDirection: 'column', gap: '4px', color: '#9ca3af' }}
+            style={{ gridColumn: '1 / -1', display: 'flex', flexDirection: 'column', gap: '4px', color: '#b4bac5' }}
             title="Scale typography size relative to the design"
           >
             Text Size ({config.textScale.toFixed(2)}x)
@@ -637,7 +722,7 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
               onChange={(e) => onChangeTextScale(parseFloat(e.target.value))}
             />
           </label>
-          <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', color: '#9ca3af' }}>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', color: '#b4bac5' }}>
             Design Density ({config.density.toFixed(1)}x)
             <input
               type="range"
@@ -648,7 +733,7 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
               onChange={(e) => onChangeDensity(parseFloat(e.target.value))}
             />
           </label>
-          <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', color: '#9ca3af' }}>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', color: '#b4bac5' }}>
             Design Size ({config.motifScale.toFixed(1)}x)
             <input
               type="range"
@@ -660,7 +745,7 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
             />
           </label>
           <label
-            style={{ gridColumn: '1 / -1', display: 'flex', flexDirection: 'column', gap: '4px', color: '#9ca3af' }}
+            style={{ gridColumn: '1 / -1', display: 'flex', flexDirection: 'column', gap: '4px', color: '#b4bac5' }}
             title="Biases stems toward upward-facing edges and stroke corners"
           >
             Upward & Corner Bias ({Math.round(config.growthBias * 100)}%)
@@ -674,7 +759,7 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
             />
           </label>
           <label
-            style={{ gridColumn: '1 / -1', display: 'flex', flexDirection: 'column', gap: '4px', color: '#9ca3af' }}
+            style={{ gridColumn: '1 / -1', display: 'flex', flexDirection: 'column', gap: '4px', color: '#b4bac5' }}
             title="Per-flower hue and lightness variation"
           >
             Color Variation ({Math.round(config.colorVariation * 100)}%)
@@ -688,208 +773,15 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
             />
           </label>
         </div>
-      </div>
+      </CollapsibleSection>
 
-      {/* Finish: Depth, Grain, Vignette */}
-      <div
-        style={{
-          background: '#14151a',
-          borderRadius: '12px',
-          padding: '12px',
-          border: '1px solid rgba(255,255,255,0.08)',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '8px',
-          fontSize: '11px',
-        }}
+      {/* Motion Presets (Collapsible) */}
+      <CollapsibleSection
+        title="Motion"
+        badge={activeMotion.name}
+        open={openSections.motion}
+        onToggle={() => toggleSection('motion')}
       >
-        <div style={{ ...sectionLabel, marginBottom: 0 }}>
-          <span>Finish & Depth</span>
-        </div>
-        <label style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#e5e7eb', cursor: 'pointer' }}>
-          <input
-            type="checkbox"
-            checked={config.depth}
-            onChange={(e) => onChangeDepth(e.target.checked)}
-          />
-          Back-layer Depth of Field
-        </label>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-          <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', color: '#b4bac5' }}>
-            Film Grain ({Math.round(config.grain * 100)}%)
-            <input
-              type="range"
-              min={0}
-              max={1}
-              step={0.05}
-              value={config.grain}
-              onChange={(e) => onChangeGrain(parseFloat(e.target.value))}
-            />
-          </label>
-          <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', color: '#b4bac5' }}>
-            Vignette ({Math.round(config.vignette * 100)}%)
-            <input
-              type="range"
-              min={0}
-              max={1}
-              step={0.05}
-              value={config.vignette}
-              onChange={(e) => onChangeVignette(parseFloat(e.target.value))}
-            />
-          </label>
-        </div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginTop: '4px' }}>
-          <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', color: '#b4bac5' }}>
-            Quality
-            <select
-              aria-label="Render quality mode"
-              value={config.qualityMode}
-              onChange={(e) => onChangeQualityMode(e.target.value as QualityMode)}
-              style={{ background: '#0f1014', color: '#fff', border: '1px solid rgba(255,255,255,0.14)', borderRadius: '6px', padding: '5px', fontSize: '11px' }}
-            >
-              <option value="auto">Auto</option>
-              <option value="high">High</option>
-              <option value="battery">Battery</option>
-            </select>
-          </label>
-          <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', color: '#b4bac5' }}>
-            Calm Idle Pause
-            <select
-              aria-label="Idle pause in calm mode"
-              value={config.idlePauseMinutes}
-              onChange={(e) => onChangeIdlePause(Number(e.target.value))}
-              style={{ background: '#0f1014', color: '#fff', border: '1px solid rgba(255,255,255,0.14)', borderRadius: '6px', padding: '5px', fontSize: '11px' }}
-            >
-              <option value={0}>Off</option>
-              <option value={2}>2 min</option>
-              <option value={5}>5 min</option>
-              <option value={10}>10 min</option>
-            </select>
-          </label>
-        </div>
-        <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', marginTop: '2px' }}>
-          <label style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#e5e7eb', cursor: 'pointer' }}>
-            <input
-              type="checkbox"
-              checked={config.introEnabled}
-              onChange={(e) => onChangeIntroEnabled(e.target.checked)}
-            />
-            Intro Grow-In
-          </label>
-          <label style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#e5e7eb', cursor: 'pointer' }}>
-            <input
-              type="checkbox"
-              checked={config.letterFloat}
-              onChange={(e) => onChangeLetterFloat(e.target.checked)}
-            />
-            Letter Float
-          </label>
-        </div>
-      </div>
-
-      {/* Scenes Playlist */}
-      <div
-        style={{
-          background: '#14151a',
-          borderRadius: '12px',
-          padding: '12px',
-          border: '1px solid rgba(255,255,255,0.08)',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '8px',
-          fontSize: '11px',
-        }}
-      >
-        <div style={{ ...sectionLabel, marginBottom: 0 }}>
-          <span>Scenes ({config.scenes.length}/8)</span>
-          <button
-            type="button"
-            className="pill-btn"
-            onClick={onAddScene}
-            disabled={config.scenes.length >= 8}
-            style={{ padding: '3px 9px', minHeight: '24px', fontSize: '10px', background: '#23262f', color: '#fff' }}
-          >
-            + Add Current
-          </button>
-        </div>
-
-        {config.scenes.length > 0 && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-            {config.scenes.map((sc) => (
-              <div
-                key={sc.id}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  background: '#0c0c0e',
-                  padding: '5px 8px',
-                  borderRadius: '6px',
-                }}
-              >
-                <span className="mono" style={{ fontSize: '11px' }}>
-                  {sc.name} · {sc.style}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => onRemoveScene(sc.id)}
-                  style={{ background: 'none', border: 'none', color: '#f87171', cursor: 'pointer', padding: 0 }}
-                  aria-label={`Remove scene ${sc.name}`}
-                >
-                  <Trash2 size={12} />
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-
-        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-          <label style={{ display: 'flex', alignItems: 'center', gap: '5px', color: '#e5e7eb', cursor: 'pointer' }}>
-            <input
-              type="checkbox"
-              checked={config.scenesEnabled}
-              onChange={(e) => onChangeScenesEnabled(e.target.checked)}
-            />
-            Cycle Playlist
-          </label>
-          <label style={{ display: 'flex', alignItems: 'center', gap: '5px', color: '#e5e7eb', cursor: 'pointer' }}>
-            <input
-              type="checkbox"
-              checked={config.sceneShuffle}
-              onChange={(e) => onChangeSceneShuffle(e.target.checked)}
-            />
-            Shuffle
-          </label>
-          <label style={{ display: 'flex', alignItems: 'center', gap: '5px', color: '#e5e7eb', cursor: 'pointer' }}>
-            <input
-              type="checkbox"
-              checked={config.sceneTimeOfDay}
-              onChange={(e) => onChangeSceneTimeOfDay(e.target.checked)}
-            />
-            Time-of-Day
-          </label>
-        </div>
-
-        {config.scenesEnabled && (
-          <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', color: '#b4bac5' }}>
-            Scene Interval ({config.sceneIntervalSec}s)
-            <input
-              type="range"
-              min={10}
-              max={180}
-              step={5}
-              value={config.sceneIntervalSec}
-              onChange={(e) => onChangeSceneInterval(parseInt(e.target.value, 10))}
-            />
-          </label>
-        )}
-      </div>
-
-      {/* Motion Presets (2-column grid matching Type Garden Poster UI) */}
-      <div>
-        <div style={sectionLabel}>
-          <span>Motion</span>
-        </div>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
           {MOTION_PRESETS.map((m) => {
             const active = config.motion === m.id;
@@ -905,7 +797,7 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
                   display: 'flex',
                   flexDirection: 'column',
                   gap: '4px',
-                  padding: '10px 11px',
+                  padding: '9px 10px',
                   borderRadius: '10px',
                   cursor: 'pointer',
                   background: active ? '#141418' : '#09090b',
@@ -913,18 +805,13 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
                   border: active ? '1.5px solid #ffffff' : '1px solid rgba(255,255,255,0.16)',
                 }}
               >
-                <span style={{ fontSize: '12px', fontWeight: 600, fontFamily: 'var(--ui-font)' }}>
-                  {m.name}
-                </span>
-                <span style={{ fontSize: '11px', color: '#b4bac5', lineHeight: 1.35 }}>
-                  {m.subtitle}
-                </span>
+                <span style={{ fontSize: '12px', fontWeight: 600, fontFamily: 'var(--ui-font)' }}>{m.name}</span>
+                <span style={{ fontSize: '10px', color: '#b4bac5', lineHeight: 1.3 }}>{m.subtitle}</span>
               </button>
             );
           })}
         </div>
 
-        {/* Speed, Intensity & Ambient Particles */}
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginTop: '10px', fontSize: '11px' }}>
           <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', color: '#b4bac5' }}>
             Speed ({config.speed.toFixed(2)}x)
@@ -950,11 +837,7 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
           </label>
           <div style={{ gridColumn: '1 / -1', display: 'flex', alignItems: 'center', gap: '8px' }}>
             <label style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#e5e7eb', cursor: 'pointer' }}>
-              <input
-                type="checkbox"
-                checked={config.ambient}
-                onChange={(e) => onChangeAmbient(e.target.checked)}
-              />
+              <input type="checkbox" checked={config.ambient} onChange={(e) => onChangeAmbient(e.target.checked)} />
               Ambient Petals
             </label>
             {config.ambient && (
@@ -971,14 +854,220 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
             )}
           </div>
         </div>
-      </div>
+      </CollapsibleSection>
 
-      {/* Palette */}
+      {/* Finish & Depth (Collapsible) */}
+      <CollapsibleSection
+        title="Finish & Depth"
+        badge={config.qualityMode}
+        open={openSections.finish}
+        onToggle={() => toggleSection('finish')}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '11px' }}>
+          <label style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#e5e7eb', cursor: 'pointer' }}>
+            <input type="checkbox" checked={config.depth} onChange={(e) => onChangeDepth(e.target.checked)} />
+            Back-layer Depth of Field
+          </label>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', color: '#b4bac5' }}>
+              Film Grain ({Math.round(config.grain * 100)}%)
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={config.grain}
+                onChange={(e) => onChangeGrain(parseFloat(e.target.value))}
+              />
+            </label>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', color: '#b4bac5' }}>
+              Vignette ({Math.round(config.vignette * 100)}%)
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={config.vignette}
+                onChange={(e) => onChangeVignette(parseFloat(e.target.value))}
+              />
+            </label>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', color: '#b4bac5' }}>
+              Quality
+              <select
+                aria-label="Render quality mode"
+                value={config.qualityMode}
+                onChange={(e) => onChangeQualityMode(e.target.value as QualityMode)}
+                style={{
+                  background: '#0f1014',
+                  color: '#fff',
+                  border: '1px solid rgba(255,255,255,0.14)',
+                  borderRadius: '6px',
+                  padding: '5px',
+                  fontSize: '11px',
+                }}
+              >
+                <option value="auto">Auto</option>
+                <option value="high">High</option>
+                <option value="battery">Battery</option>
+              </select>
+            </label>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', color: '#b4bac5' }}>
+              Calm Idle Pause
+              <select
+                aria-label="Idle pause in calm mode"
+                value={config.idlePauseMinutes}
+                onChange={(e) => onChangeIdlePause(Number(e.target.value))}
+                style={{
+                  background: '#0f1014',
+                  color: '#fff',
+                  border: '1px solid rgba(255,255,255,0.14)',
+                  borderRadius: '6px',
+                  padding: '5px',
+                  fontSize: '11px',
+                }}
+              >
+                <option value={0}>Off</option>
+                <option value={2}>2 min</option>
+                <option value={5}>5 min</option>
+                <option value={10}>10 min</option>
+              </select>
+            </label>
+          </div>
+          <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#e5e7eb', cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={config.introEnabled}
+                onChange={(e) => onChangeIntroEnabled(e.target.checked)}
+              />
+              Intro Grow-In
+            </label>
+            <label style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#e5e7eb', cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={config.letterFloat}
+                onChange={(e) => onChangeLetterFloat(e.target.checked)}
+              />
+              Letter Float
+            </label>
+          </div>
+        </div>
+      </CollapsibleSection>
+
+      {/* Scenes Playlist (Collapsible) */}
+      <CollapsibleSection
+        title="Scenes"
+        badge={`${config.scenes.length}/8`}
+        open={openSections.scenes}
+        onToggle={() => toggleSection('scenes')}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '11px' }}>
+          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+            <button
+              type="button"
+              className="pill-btn"
+              onClick={onAddScene}
+              disabled={config.scenes.length >= 8}
+              style={{ padding: '4px 10px', minHeight: '26px', fontSize: '10px', background: '#23262f', color: '#fff' }}
+            >
+              + Add Current
+            </button>
+          </div>
+
+          {config.scenes.length > 0 && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+              {config.scenes.map((sc) => (
+                <div
+                  key={sc.id}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '6px',
+                    background: '#09090b',
+                    padding: '5px 8px',
+                    borderRadius: '6px',
+                  }}
+                >
+                  <span style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 }}>
+                    <span
+                      style={{
+                        width: 14,
+                        height: 14,
+                        borderRadius: '999px',
+                        flexShrink: 0,
+                        background: `linear-gradient(135deg, ${sc.palette.bg} 50%, ${sc.palette.primary} 50%)`,
+                        border: '1px solid rgba(255,255,255,0.25)',
+                      }}
+                    />
+                    <span className="mono" style={{ fontSize: '10px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {sc.name} · {sc.style} · {sc.motion}
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onRemoveScene(sc.id)}
+                    style={{ background: 'none', border: 'none', color: '#f87171', cursor: 'pointer', padding: 0 }}
+                    aria-label={`Remove scene ${sc.name}`}
+                  >
+                    <Trash2 size={12} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: '5px', color: '#e5e7eb', cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={config.scenesEnabled}
+                onChange={(e) => onChangeScenesEnabled(e.target.checked)}
+              />
+              Cycle Playlist
+            </label>
+            <label style={{ display: 'flex', alignItems: 'center', gap: '5px', color: '#e5e7eb', cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={config.sceneShuffle}
+                onChange={(e) => onChangeSceneShuffle(e.target.checked)}
+              />
+              Shuffle
+            </label>
+            <label style={{ display: 'flex', alignItems: 'center', gap: '5px', color: '#e5e7eb', cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={config.sceneTimeOfDay}
+                onChange={(e) => onChangeSceneTimeOfDay(e.target.checked)}
+              />
+              Time-of-Day
+            </label>
+          </div>
+
+          {config.scenesEnabled && (
+            <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', color: '#b4bac5' }}>
+              Scene Interval ({config.sceneIntervalSec}s)
+              <input
+                type="range"
+                min={10}
+                max={180}
+                step={5}
+                value={config.sceneIntervalSec}
+                onChange={(e) => onChangeSceneInterval(parseInt(e.target.value, 10))}
+              />
+            </label>
+          )}
+        </div>
+      </CollapsibleSection>
+
+      {/* Palette (Always open) */}
       <div>
         <div style={sectionLabel}>
           <span>Palette</span>
         </div>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '10px' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '7px', marginBottom: '10px' }}>
           {PALETTES.map((p) => {
             const active = config.palette.id === p.id;
             return (
@@ -990,8 +1079,8 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
                 onClick={() => onChangePalette(p)}
                 title={p.name}
                 style={{
-                  width: 32,
-                  height: 32,
+                  width: 30,
+                  height: 30,
                   borderRadius: '999px',
                   padding: 0,
                   cursor: 'pointer',
@@ -1072,7 +1161,7 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
         </div>
       </div>
 
-      {/* Aspect Ratio & Live Wallpaper Export */}
+      {/* Aspect Ratio & Live Wallpaper Export (Always open) */}
       <div
         style={{
           background: '#1c1e26',
@@ -1095,6 +1184,8 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
             return (
               <button
                 key={ar.id}
+                type="button"
+                aria-pressed={active}
                 onClick={() => onChangeAspectRatio(ar.id)}
                 style={{
                   padding: '6px 8px',
@@ -1174,6 +1265,7 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
             </div>
 
             <button
+              type="button"
               className="pill-btn"
               onClick={() => onExportMp4(false)}
               style={{
@@ -1188,6 +1280,7 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
             </button>
 
             <button
+              type="button"
               className="pill-btn"
               onClick={onExportHtmlBundle}
               style={{
@@ -1204,6 +1297,7 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '5px' }}>
               <button
+                type="button"
                 className="pill-btn"
                 onClick={onExportApng}
                 style={{ background: '#262934', color: '#e5e7eb', fontSize: '10px', padding: '6px 4px' }}
@@ -1211,6 +1305,7 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
                 APNG
               </button>
               <button
+                type="button"
                 className="pill-btn"
                 onClick={onExportWebp}
                 style={{ background: '#262934', color: '#e5e7eb', fontSize: '10px', padding: '6px 4px' }}
@@ -1218,6 +1313,7 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
                 WebP
               </button>
               <button
+                type="button"
                 className="pill-btn"
                 onClick={onExportGif}
                 style={{ background: '#262934', color: '#e5e7eb', fontSize: '10px', padding: '6px 4px' }}
@@ -1225,13 +1321,16 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
                 GIF
               </button>
               <button
+                type="button"
                 className="pill-btn"
                 onClick={onExportPngZip}
-                style={{ background: '#262934', color: '#e5e7eb', fontSize: '10px', padding: '6px 4px' }}
+                title="Download individual PNG frames (.zip)"
+                style={{ background: '#262934', color: '#e5e7eb', fontSize: '10px', padding: '6px 3px' }}
               >
-                .zip
+                PNG .zip
               </button>
               <button
+                type="button"
                 className="pill-btn"
                 onClick={onExportPng}
                 style={{ background: '#262934', color: '#e5e7eb', fontSize: '10px', padding: '6px 4px' }}
@@ -1243,6 +1342,7 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
             {/* Quick Resolution Presets */}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
               <button
+                type="button"
                 className="pill-btn"
                 onClick={() => onExportPreset(1080, 2400)}
                 style={{ background: '#111216', color: '#cbd5e1', fontSize: '10px', padding: '6px' }}
@@ -1250,6 +1350,7 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
                 Phone 1080×2400
               </button>
               <button
+                type="button"
                 className="pill-btn"
                 onClick={() => onExportPreset(1440, 3200)}
                 style={{ background: '#111216', color: '#cbd5e1', fontSize: '10px', padding: '6px' }}
@@ -1257,6 +1358,7 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
                 Phone 1440×3200
               </button>
               <button
+                type="button"
                 className="pill-btn"
                 onClick={() => onExportPreset(3440, 1440)}
                 style={{ background: '#111216', color: '#cbd5e1', fontSize: '10px', padding: '6px' }}
@@ -1264,6 +1366,7 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
                 Ultrawide 3440×1440
               </button>
               <button
+                type="button"
                 className="pill-btn"
                 onClick={() => onExportPreset(3840, 2160)}
                 style={{ background: '#111216', color: '#cbd5e1', fontSize: '10px', padding: '6px' }}

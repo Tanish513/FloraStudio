@@ -238,10 +238,11 @@ export function computeTextLayoutAndAnchors(
   density: number,
   fontReadyKey = 'ready',
   growthBias = 0.6,
-  textScale = 1.0
+  textScale = 1.0,
+  safeHeightRatio = 0.76
 ): TextLayoutResult {
   const cleanText = text.length > 0 ? text : ' ';
-  const cacheKey = `${cleanText}|${fontFamily}|${fontWeight}|${textAlign}|${canvasWidth}x${canvasHeight}|${seed}|${density.toFixed(2)}|${growthBias.toFixed(2)}|${textScale.toFixed(2)}|${fontReadyKey}`;
+  const cacheKey = `${cleanText}|${fontFamily}|${fontWeight}|${textAlign}|${canvasWidth}x${canvasHeight}|${seed}|${density.toFixed(2)}|${growthBias.toFixed(2)}|${textScale.toFixed(2)}|${safeHeightRatio.toFixed(2)}|${fontReadyKey}`;
   const cached = layoutCache.get(cacheKey);
   if (cached) return cached;
 
@@ -285,13 +286,13 @@ export function computeTextLayoutAndAnchors(
     }
   }
 
-  let fontSize = Math.min(canvasWidth * 0.34, canvasHeight * 0.44) * textScale;
+  let fontSize = Math.min(canvasWidth * 0.34, canvasHeight * Math.min(0.44, safeHeightRatio * 0.62)) * textScale;
   if (lines.length > 1) {
-    fontSize = Math.min(fontSize, ((canvasHeight * 0.70) / (lines.length * 1.24)) * textScale);
+    fontSize = Math.min(fontSize, ((canvasHeight * Math.min(0.7, safeHeightRatio)) / (lines.length * 1.24)) * textScale);
   }
 
   const maxTargetWidth = canvasWidth * Math.min(0.88, 0.78 * Math.max(0.85, textScale));
-  const maxTargetHeight = canvasHeight * 0.76;
+  const maxTargetHeight = canvasHeight * safeHeightRatio;
   const minFont = canvasHeight * 0.03;
   for (let attempt = 0; attempt < 14; attempt++) {
     ctx.font = `${fontWeight} ${fontSize}px ${fontFamily}`;

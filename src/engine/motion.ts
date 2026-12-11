@@ -60,7 +60,7 @@ export function evaluateMotion(
   const getGrowth = (normIndex: number, itemSeed: number, interactiveAge?: number): number => {
     let base = 1;
     if (isInteractiveTypeMode && interactiveAge !== undefined) {
-      base = smoothstep(0, 0.75, interactiveAge);
+      base = smoothstep(0, 0.35, interactiveAge);
     } else {
       switch (preset) {
         case 'calm': {
