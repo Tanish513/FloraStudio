@@ -37,9 +37,9 @@ export function renderCelestialTheme(rc: ThemeRenderContext) {
   for (let i = 0; i < anchors.length; i++) {
     const a = anchors[i];
     const itemSeed = prng();
-    const angle = Math.atan2(a.ny, a.nx) + (prng() - 0.5) * 1.1;
-    const dist = (22 + prng() * 58) * fontU * motifScale;
-    const size = (7 + prng() * 14) * fontU * motifScale;
+    const angle = Math.atan2(a.ny, a.nx) + (prng() - 0.5) * 1.0;
+    const dist = (18 + prng() * 46) * fontU * motifScale;
+    const size = (6 + prng() * 12) * fontU * motifScale;
     const isMoon = prng() > 0.78;
 
     if (a.layer !== layer) continue;

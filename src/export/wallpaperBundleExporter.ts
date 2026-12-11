@@ -48,7 +48,7 @@ async function buildEmbeddedFontCss(
 
   const cssUrl = `https://fonts.googleapis.com/css2?family=${GOOGLE_FONT_SLUG_MAP[matchedKey]}:wght@${fontWeight}&display=swap`;
   try {
-    const cssResp = await fetch(cssUrl);
+    const cssResp = await fetch(cssUrl, { signal: AbortSignal.timeout(5000) });
     if (!cssResp.ok) throw new Error(`HTTP ${cssResp.status}`);
     let cssText = await cssResp.text();
 
@@ -57,7 +57,7 @@ async function buildEmbeddedFontCss(
     for (const match of urlMatches) {
       const fontUrl = match[1];
       try {
-        const fontResp = await fetch(fontUrl);
+        const fontResp = await fetch(fontUrl, { signal: AbortSignal.timeout(5000) });
         if (fontResp.ok) {
           const blob = await fontResp.blob();
           const dataUrl = await blobToBase64DataUrl(blob);

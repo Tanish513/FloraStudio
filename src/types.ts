@@ -108,8 +108,9 @@ export interface RenderConfig {
   fontWeight: number;
   textAlign: TextAlign;
   seed: number;
-  density: number; // 0.5 to 1.8
-  motifScale: number; // 0.6 to 1.6
+  textScale: number; // 0.5 to 1.5
+  density: number; // 0.4 to 1.8
+  motifScale: number; // 0.5 to 1.6
   growthBias: number; // 0 to 1 (upward + corner preference)
   aspectRatio: AspectRatioId;
   customMotifs: CustomAsset[];

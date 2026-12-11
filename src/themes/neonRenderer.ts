@@ -10,8 +10,8 @@ export function renderNeonTheme(rc: ThemeRenderContext) {
   for (let i = 0; i < anchors.length; i++) {
     const a = anchors[i];
     const itemSeed = prng();
-    const angle = Math.atan2(a.ny, a.nx) + (prng() - 0.5) * 1.1;
-    const len = (28 + prng() * 52) * fontU * motifScale;
+    const angle = Math.atan2(a.ny, a.nx) + (prng() - 0.5) * 1.0;
+    const len = (22 + prng() * 42) * fontU * motifScale;
     const isStar = prng() > 0.5;
 
     if (a.layer !== layer) continue;

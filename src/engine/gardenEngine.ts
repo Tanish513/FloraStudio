@@ -185,6 +185,7 @@ export function renderScene(
     fontWeight,
     textAlign,
     seed,
+    textScale,
     density,
     motifScale,
     growthBias,
@@ -225,7 +226,8 @@ export function renderScene(
     seed,
     density,
     fontReadyKey,
-    growthBias
+    growthBias,
+    textScale
   );
 
   // 3. Motion (with optional intro grow-in and smooth preset crossfade)
@@ -418,7 +420,7 @@ export function renderScene(
       ctx.restore();
     }
   } else {
-    const nextTextKey = `${config.text}|${fontFamily}|${layout.fontWeight}|${textAlign}|${palette.text}|${wInt}x${hInt}|${fontReadyKey ?? ''}`;
+    const nextTextKey = `${config.text}|${fontFamily}|${layout.fontWeight}|${textAlign}|${palette.text}|${textScale.toFixed(2)}|${wInt}x${hInt}|${fontReadyKey ?? ''}`;
     if (caches.textCacheKey !== nextTextKey) {
       caches.textCacheCanvas.width = wInt;
       caches.textCacheCanvas.height = hInt;

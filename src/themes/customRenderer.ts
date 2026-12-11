@@ -22,8 +22,8 @@ export function renderCustomTheme(
     const a = anchors[i];
     const itemSeed = prng();
     const angle = Math.atan2(a.ny, a.nx) + (prng() - 0.5) * 1.0;
-    const dist = (16 + prng() * 48) * (fontSize / 160) * motifScale;
-    const size = (28 + prng() * 30) * (fontSize / 160) * motifScale;
+    const dist = (14 + prng() * 40) * (fontSize / 160) * motifScale;
+    const size = (24 + prng() * 24) * (fontSize / 160) * motifScale;
     const rotOffset = (prng() - 0.5) * 0.9;
     const motif = loadedMotifs[Math.floor(prng() * loadedMotifs.length)];
 

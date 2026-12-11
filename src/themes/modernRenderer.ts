@@ -10,8 +10,8 @@ export function renderModernTheme(rc: ThemeRenderContext) {
     const a = anchors[i];
     const itemSeed = prng();
     const shapeKind = Math.floor(prng() * 4); // 0: orb, 1: arc, 2: pill, 3: diamond/cross
-    const dist = (18 + prng() * 54) * (fontSize / 160) * motifScale;
-    const size = (8 + prng() * 22) * (fontSize / 160) * motifScale;
+    const dist = (14 + prng() * 42) * (fontSize / 160) * motifScale;
+    const size = (7 + prng() * 18) * (fontSize / 160) * motifScale;
     const angle = Math.atan2(a.ny, a.nx) + (prng() - 0.5) * 0.9;
 
     if (a.layer !== layer) continue;

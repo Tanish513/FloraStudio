@@ -148,7 +148,7 @@ async function main() {
 
     // 3. Export parity test: exported index.html vs renderScene at 1920x1080 (phase 0)
     console.log('3) Running exported wallpaper HTML vs renderScene parity test at 1920x1080...');
-    const { html, fontWarning, studioPixels, studioFontLoaded } = await page.evaluate(async () => {
+    const { html, fontWarning, studioPngUrl, studioFontLoaded } = await page.evaluate(async () => {
       const api = window.__FLORA_TEST_API__;
       const cfg = {
         ...api.getConfig(),
@@ -165,11 +165,10 @@ async function main() {
       c.height = 1080;
       const ctx = c.getContext('2d', { willReadFrequently: true });
       api.renderScene(ctx, cfg, { width: 1920, height: 1080, phase: 0, introProgress: 1 });
-      const data = Array.from(ctx.getImageData(0, 0, 1920, 1080).data);
       return {
         html: built.html,
         fontWarning: built.fontWarning ?? null,
-        studioPixels: data,
+        studioPngUrl: c.toDataURL('image/png'),
         studioFontLoaded: document.fonts.check('700 64px "Playfair Display"'),
       };
     });
@@ -180,39 +179,43 @@ async function main() {
     await expPage.setContent(html, { waitUntil: 'domcontentloaded' });
     await expPage.waitForFunction(() => Boolean(window.__FLORA_WALLPAPER_API__?.ready));
 
-    const { exportPixels, exportFontLoaded } = await expPage.evaluate(() => {
+    const parity = await expPage.evaluate(async (pngUrl) => {
       window.__FLORA_WALLPAPER_API__.pause();
       window.__FLORA_WALLPAPER_API__.renderPhase(0);
-      const c = document.getElementById('wallpaper');
-      const ctx = c.getContext('2d');
+      const c2 = document.getElementById('wallpaper');
+      const ctx2 = c2.getContext('2d', { willReadFrequently: true });
+
+      const img = new Image();
+      img.src = pngUrl;
+      await img.decode();
+      const c1 = document.createElement('canvas');
+      c1.width = 1920;
+      c1.height = 1080;
+      const ctx1 = c1.getContext('2d', { willReadFrequently: true });
+      ctx1.drawImage(img, 0, 0);
+
+      const studioPixels = ctx1.getImageData(0, 0, 1920, 1080).data;
+      const exportPixels = ctx2.getImageData(0, 0, 1920, 1080).data;
+      let sumDiff = 0;
+      let diffPixels = 0;
+      for (let i = 0; i < studioPixels.length; i += 4) {
+        const d =
+          Math.abs(studioPixels[i] - exportPixels[i]) +
+          Math.abs(studioPixels[i + 1] - exportPixels[i + 1]) +
+          Math.abs(studioPixels[i + 2] - exportPixels[i + 2]);
+        sumDiff += d;
+        if (d > 10) diffPixels++;
+      }
       return {
-        exportPixels: Array.from(ctx.getImageData(0, 0, 1920, 1080).data),
+        meanParityDiff: +(sumDiff / ((studioPixels.length / 4) * 3)).toFixed(3),
+        diffPixels,
         exportFontLoaded: document.fonts.check('700 64px "Playfair Display"'),
       };
-    });
-    console.log('Parity diagnostics:', { fontWarning, studioFontLoaded, exportFontLoaded });
+    }, studioPngUrl);
 
-    let sumDiff = 0;
-    let diffPixels = 0;
-    for (let i = 0; i < studioPixels.length; i += 4) {
-      const d =
-        Math.abs(studioPixels[i] - exportPixels[i]) +
-        Math.abs(studioPixels[i + 1] - exportPixels[i + 1]) +
-        Math.abs(studioPixels[i + 2] - exportPixels[i + 2]);
-      sumDiff += d;
-      if (d > 10) diffPixels++;
-    }
-    const meanParityDiff = sumDiff / ((studioPixels.length / 4) * 3);
-    console.log('Export parity 1920x1080:', {
-      meanParityDiff: +meanParityDiff.toFixed(3),
-      diffPixels,
-      studioCorner: studioPixels.slice(0, 4),
-      exportCorner: exportPixels.slice(0, 4),
-      studioCenter: studioPixels.slice((540 * 1920 + 960) * 4, (540 * 1920 + 960) * 4 + 4),
-      exportCenter: exportPixels.slice((540 * 1920 + 960) * 4, (540 * 1920 + 960) * 4 + 4),
-    });
-    if (meanParityDiff >= 2.0) {
-      throw new Error(`Export parity diff ${meanParityDiff.toFixed(3)} >= 2.0`);
+    console.log('Parity diagnostics:', { fontWarning, studioFontLoaded, ...parity });
+    if (parity.meanParityDiff >= 2.0) {
+      throw new Error(`Export parity diff ${parity.meanParityDiff} >= 2.0`);
     }
 
     await browser.close();

@@ -233,22 +233,28 @@ export function renderNaturalTheme(rc: ThemeRenderContext) {
   const { ctx, width, height, u, fontSize, anchors, palette, seed, motifScale, colorVariation, motion, charAges, layer } = rc;
   const prng = mulberry32(seed + 101);
   const fontU = fontSize / 160;
-  const baseVineLen = fontSize * 0.78 * motifScale;
+  const baseVineLen = fontSize * 0.56 * motifScale;
   const maxCharIndex = anchors.reduce((m, a) => Math.max(m, a.charIndex), 1);
 
   for (let i = 0; i < anchors.length; i++) {
     const a = anchors[i];
     const itemSeed = prng();
-    const angleJitter = (prng() - 0.5) * 1.6;
+    const wrapSign = prng() > 0.5 ? 1 : -1;
+    const isTangential = prng() > 0.65;
+    const angleJitter = isTangential
+      ? wrapSign * (0.85 + prng() * 0.5)
+      : (prng() - 0.5) * 1.25;
     const curveSign1 = prng() > 0.5 ? 1 : -1;
-    const curveAmp1 = (0.35 + prng() * 0.45) * curveSign1;
-    const curveAmp2 = -(0.25 + prng() * 0.4) * curveSign1;
-    const lenFactor = 0.7 + prng() * 0.95;
-    const hasFlower = prng() > 0.52;
+    const curveAmp1 = (0.3 + prng() * 0.42) * curveSign1;
+    const curveAmp2 = -(0.22 + prng() * 0.36) * curveSign1;
+    const lenFactor = 0.55 + prng() * 0.72;
+    const flowerRoll = prng();
+    const isHeroFlower = flowerRoll > 0.80;
+    const hasFlower = flowerRoll > 0.56;
     const hasSecondaryBud = prng() > 0.72;
-    const hasTendril = prng() > 0.35;
-    const flowerSize = (14 + prng() * 20) * (fontSize / 160) * motifScale;
-    const leafSize = (13 + prng() * 14) * (fontSize / 160) * motifScale;
+    const hasTendril = prng() > 0.38;
+    const flowerSize = (isHeroFlower ? 22 + prng() * 12 : 11 + prng() * 9) * fontU * motifScale;
+    const leafSize = (11 + prng() * 10) * fontU * motifScale;
 
     if (a.layer !== layer) continue;
 

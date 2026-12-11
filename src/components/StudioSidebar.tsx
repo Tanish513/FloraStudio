@@ -61,8 +61,10 @@ interface StudioSidebarProps {
   onChangeFont: (family: string) => void;
   onChangeTextAlign: (align: TextAlign) => void;
   onChangeAspectRatio: (ar: AspectRatioId) => void;
+  onChangeTextScale: (ts: number) => void;
   onChangeDensity: (d: number) => void;
   onChangeScale: (s: number) => void;
+  onApplyRatioPreset: (textScale: number, motifScale: number, density: number) => void;
   onChangeGrowthBias: (b: number) => void;
   onUploadMotifs: (files: FileList) => void;
   onRemoveMotif: (id: string) => void;
@@ -134,8 +136,10 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
   onChangeFont,
   onChangeTextAlign,
   onChangeAspectRatio,
+  onChangeTextScale,
   onChangeDensity,
   onChangeScale,
+  onApplyRatioPreset,
   onChangeGrowthBias,
   onUploadMotifs,
   onRemoveMotif,
@@ -581,12 +585,63 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
           })}
         </div>
 
+        {/* Text & Design Ratio Quick Presets */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '6px', marginBottom: '10px' }}>
+          {(
+            [
+              ['Balanced', 1.0, 1.0, 1.0],
+              ['Text Hero', 1.25, 0.75, 0.7],
+              ['Garden Hero', 0.78, 1.25, 1.3],
+            ] as const
+          ).map(([label, ts, ms, den]) => {
+            const active =
+              Math.abs(config.textScale - ts) < 0.05 &&
+              Math.abs(config.motifScale - ms) < 0.05 &&
+              Math.abs(config.density - den) < 0.05;
+            return (
+              <button
+                key={label}
+                type="button"
+                aria-pressed={active}
+                className="studio-card-btn"
+                onClick={() => onApplyRatioPreset(ts, ms, den)}
+                style={{
+                  padding: '5px 6px',
+                  borderRadius: '7px',
+                  cursor: 'pointer',
+                  fontSize: '10px',
+                  fontFamily: 'var(--ui-font)',
+                  background: active ? '#ffffff' : '#09090b',
+                  color: active ? '#111111' : '#d1d5db',
+                  border: active ? '1px solid #ffffff' : '1px solid rgba(255,255,255,0.14)',
+                }}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
+
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', fontSize: '11px' }}>
-          <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', color: '#9ca3af' }}>
-            Density ({config.density.toFixed(1)}x)
+          <label
+            style={{ gridColumn: '1 / -1', display: 'flex', flexDirection: 'column', gap: '4px', color: '#9ca3af' }}
+            title="Scale typography size relative to the design"
+          >
+            Text Size ({config.textScale.toFixed(2)}x)
             <input
               type="range"
               min={0.5}
+              max={1.5}
+              step={0.05}
+              value={config.textScale}
+              onChange={(e) => onChangeTextScale(parseFloat(e.target.value))}
+            />
+          </label>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', color: '#9ca3af' }}>
+            Design Density ({config.density.toFixed(1)}x)
+            <input
+              type="range"
+              min={0.4}
               max={1.8}
               step={0.1}
               value={config.density}
@@ -594,10 +649,10 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
             />
           </label>
           <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', color: '#9ca3af' }}>
-            Size ({config.motifScale.toFixed(1)}x)
+            Design Size ({config.motifScale.toFixed(1)}x)
             <input
               type="range"
-              min={0.6}
+              min={0.5}
               max={1.6}
               step={0.1}
               value={config.motifScale}

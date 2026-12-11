@@ -68,15 +68,16 @@ export function renderSakuraTheme(rc: ThemeRenderContext) {
   const prng = mulberry32(seed + 505);
   const maxCharIndex = anchors.reduce((m, a) => Math.max(m, a.charIndex), 1);
   const fontU = fontSize / 160;
-  const baseLen = fontSize * 0.68 * motifScale;
+  const baseLen = fontSize * 0.54 * motifScale;
 
   for (let i = 0; i < anchors.length; i++) {
     const a = anchors[i];
     const itemSeed = prng();
-    const angle = Math.atan2(a.ny, a.nx) + (prng() - 0.5) * 1.3;
-    const len = baseLen * (0.6 + prng() * 0.8);
-    const hasBlossom = prng() > 0.32;
-    const blossomR = (11 + prng() * 14) * (fontSize / 160) * motifScale;
+    const angle = Math.atan2(a.ny, a.nx) + (prng() - 0.5) * 1.2;
+    const len = baseLen * (0.55 + prng() * 0.7);
+    const blossomRoll = prng();
+    const hasBlossom = blossomRoll > 0.36;
+    const blossomR = (blossomRoll > 0.8 ? 16 + prng() * 9 : 8 + prng() * 7) * fontU * motifScale;
 
     if (a.layer !== layer) continue;
 

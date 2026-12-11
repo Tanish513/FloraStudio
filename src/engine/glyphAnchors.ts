@@ -72,10 +72,10 @@ function getNormalizedAnchors(
   const anchors: NormalizedAnchor[] = [];
   const prng = mulberry32(seed ^ hashString(cleanText));
   const charCount = Math.max(1, charsMeta.length);
-  const maxTotalAnchors = Math.round(115 * density);
-  const rawPerChar = Math.round(10 * density);
+  const rawPerChar = Math.round(5.5 * density);
+  const maxTotalAnchors = Math.round(75 * density);
   const targetPerChar = Math.max(1, Math.min(rawPerChar, Math.floor(maxTotalAnchors / charCount)));
-  const frontProbability = charCount > 22 ? 0.22 : 0.48;
+  const frontProbability = charCount > 22 ? 0.2 : 0.34;
 
   const sw = REF_CANVAS_SIZE;
   const sh = REF_CANVAS_SIZE;
@@ -237,10 +237,11 @@ export function computeTextLayoutAndAnchors(
   seed: number,
   density: number,
   fontReadyKey = 'ready',
-  growthBias = 0.6
+  growthBias = 0.6,
+  textScale = 1.0
 ): TextLayoutResult {
   const cleanText = text.length > 0 ? text : ' ';
-  const cacheKey = `${cleanText}|${fontFamily}|${fontWeight}|${textAlign}|${canvasWidth}x${canvasHeight}|${seed}|${density.toFixed(2)}|${growthBias.toFixed(2)}|${fontReadyKey}`;
+  const cacheKey = `${cleanText}|${fontFamily}|${fontWeight}|${textAlign}|${canvasWidth}x${canvasHeight}|${seed}|${density.toFixed(2)}|${growthBias.toFixed(2)}|${textScale.toFixed(2)}|${fontReadyKey}`;
   const cached = layoutCache.get(cacheKey);
   if (cached) return cached;
 
@@ -284,12 +285,13 @@ export function computeTextLayoutAndAnchors(
     }
   }
 
-  let fontSize = Math.min(canvasWidth * 0.22, canvasHeight * 0.32);
+  let fontSize = Math.min(canvasWidth * 0.34, canvasHeight * 0.44) * textScale;
   if (lines.length > 1) {
-    fontSize = Math.min(fontSize, (canvasHeight * 0.72) / (lines.length * 1.24));
+    fontSize = Math.min(fontSize, ((canvasHeight * 0.70) / (lines.length * 1.24)) * textScale);
   }
 
-  const maxTargetWidth = canvasWidth * 0.8;
+  const maxTargetWidth = canvasWidth * Math.min(0.88, 0.78 * Math.max(0.85, textScale));
+  const maxTargetHeight = canvasHeight * 0.76;
   const minFont = canvasHeight * 0.03;
   for (let attempt = 0; attempt < 14; attempt++) {
     ctx.font = `${fontWeight} ${fontSize}px ${fontFamily}`;
@@ -297,8 +299,11 @@ export function computeTextLayoutAndAnchors(
     for (const line of lines) {
       widest = Math.max(widest, ctx.measureText(line).width);
     }
-    if (widest <= maxTargetWidth || fontSize <= minFont) break;
-    fontSize *= maxTargetWidth / widest;
+    const blockH = lines.length * fontSize * (lines.length > 2 ? 1.28 : 1.08);
+    if ((widest <= maxTargetWidth && blockH <= maxTargetHeight) || fontSize <= minFont) break;
+    const wScale = widest > maxTargetWidth ? maxTargetWidth / widest : 1;
+    const hScale = blockH > maxTargetHeight ? maxTargetHeight / blockH : 1;
+    fontSize *= Math.min(wScale, hScale);
   }
 
   const lineHeight = fontSize * (lines.length > 2 ? 1.28 : 1.08);

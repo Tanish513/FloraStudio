@@ -13,7 +13,7 @@ export function getTimeOfDayPalette(hour: number): Palette {
 }
 
 function sceneKey(c: RenderConfig): string {
-  return `${c.text}|${c.style}|${c.fontFamily}|${c.fontWeight}|${c.textAlign}|${c.seed}|${c.density.toFixed(2)}|${c.motifScale.toFixed(2)}|${c.growthBias.toFixed(2)}|${c.colorVariation.toFixed(2)}|${c.customMotifs.length}|${c.customBg?.id ?? ''}`;
+  return `${c.text}|${c.style}|${c.fontFamily}|${c.fontWeight}|${c.textAlign}|${c.seed}|${c.textScale.toFixed(2)}|${c.density.toFixed(2)}|${c.motifScale.toFixed(2)}|${c.growthBias.toFixed(2)}|${c.colorVariation.toFixed(2)}|${c.customMotifs.length}|${c.customBg?.id ?? ''}`;
 }
 
 function paletteKey(c: RenderConfig): string {

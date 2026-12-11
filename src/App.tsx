@@ -97,6 +97,7 @@ export function App() {
     fontWeight: BUILT_IN_FONTS[0].weight,
     textAlign: 'center',
     seed: 1337,
+    textScale: 1.0,
     density: 1.0,
     motifScale: 1.0,
     growthBias: 0.6,
@@ -504,8 +505,12 @@ export function App() {
           }}
           onChangeTextAlign={(textAlign: TextAlign) => setConfig((c) => ({ ...c, textAlign }))}
           onChangeAspectRatio={(aspectRatio: AspectRatioId) => setConfig((c) => ({ ...c, aspectRatio }))}
+          onChangeTextScale={(textScale: number) => setConfig((c) => ({ ...c, textScale }))}
           onChangeDensity={(density: number) => setConfig((c) => ({ ...c, density }))}
           onChangeScale={(motifScale: number) => setConfig((c) => ({ ...c, motifScale }))}
+          onApplyRatioPreset={(textScale: number, motifScale: number, density: number) =>
+            setConfig((c) => ({ ...c, textScale, motifScale, density }))
+          }
           onChangeGrowthBias={(growthBias: number) => setConfig((c) => ({ ...c, growthBias }))}
           onUploadMotifs={handleUploadMotifs}
           onRemoveMotif={(id) =>
@@ -628,76 +633,30 @@ export function App() {
           </div>
         )}
 
-        {/* Top-Right Mode Switcher */}
+        {/* Responsive Top HUD Bar (prevents overlap at any viewport width) */}
         <div
           style={{
             position: 'absolute',
             top: 18,
+            left: 20,
             right: 20,
             display: 'flex',
-            alignItems: 'center',
-            gap: '8px',
+            flexWrap: 'wrap',
+            alignItems: 'flex-start',
+            justifyContent: mode === 'type' ? 'space-between' : 'flex-end',
+            gap: '10px',
             zIndex: 20,
+            pointerEvents: 'none',
           }}
         >
-          <div
-            style={{
-              display: 'inline-flex',
-              background: mode === 'type' ? '#111111' : '#23262f',
-              padding: '4px',
-              borderRadius: '999px',
-              border: '1px solid rgba(255,255,255,0.14)',
-            }}
-          >
-            <button
-              onClick={() => setMode('type')}
-              className="mono"
-              style={{
-                border: 'none',
-                borderRadius: '999px',
-                padding: '6px 14px',
-                fontSize: '12px',
-                cursor: 'pointer',
-                background: mode === 'type' ? '#ffffff' : 'transparent',
-                color: mode === 'type' ? '#111111' : '#d1d5db',
-                fontWeight: 600,
-              }}
-            >
-              Type
-            </button>
-            <button
-              onClick={() => setMode('studio')}
-              className="mono"
-              style={{
-                border: 'none',
-                borderRadius: '999px',
-                padding: '6px 14px',
-                fontSize: '12px',
-                cursor: 'pointer',
-                background: mode === 'studio' ? '#ffffff' : 'transparent',
-                color: mode === 'studio' ? '#111111' : '#d1d5db',
-                fontWeight: 600,
-              }}
-            >
-              Wallpaper Studio
-            </button>
-          </div>
-        </div>
-
-        {/* Type Mode Floating HUD */}
-        {mode === 'type' && (
-          <>
-            {/* Top-Left Style & Upload Quick Pills */}
+          {mode === 'type' && (
             <div
               style={{
-                position: 'absolute',
-                top: 18,
-                left: 20,
                 display: 'flex',
                 flexWrap: 'wrap',
                 alignItems: 'center',
                 gap: '8px',
-                zIndex: 20,
+                pointerEvents: 'auto',
               }}
             >
               {(['natural', 'sakura', 'modern', 'neon', 'celestial'] as ThemeStyleId[]).map((st) => (
@@ -737,6 +696,57 @@ export function App() {
                 <RefreshCw size={12} /> Regrow
               </button>
             </div>
+          )}
+
+          <div
+            style={{
+              display: 'inline-flex',
+              background: mode === 'type' ? '#111111' : '#23262f',
+              padding: '4px',
+              borderRadius: '999px',
+              border: '1px solid rgba(255,255,255,0.14)',
+              pointerEvents: 'auto',
+              marginLeft: 'auto',
+            }}
+          >
+            <button
+              onClick={() => setMode('type')}
+              className="mono"
+              style={{
+                border: 'none',
+                borderRadius: '999px',
+                padding: '6px 14px',
+                fontSize: '12px',
+                cursor: 'pointer',
+                background: mode === 'type' ? '#ffffff' : 'transparent',
+                color: mode === 'type' ? '#111111' : '#d1d5db',
+                fontWeight: 600,
+              }}
+            >
+              Type
+            </button>
+            <button
+              onClick={() => setMode('studio')}
+              className="mono"
+              style={{
+                border: 'none',
+                borderRadius: '999px',
+                padding: '6px 14px',
+                fontSize: '12px',
+                cursor: 'pointer',
+                background: mode === 'studio' ? '#ffffff' : 'transparent',
+                color: mode === 'studio' ? '#111111' : '#d1d5db',
+                fontWeight: 600,
+              }}
+            >
+              Wallpaper Studio
+            </button>
+          </div>
+        </div>
+
+        {/* Type Mode Bottom HUD */}
+        {mode === 'type' && (
+          <>
 
             {/* Bottom HUD */}
             <div
